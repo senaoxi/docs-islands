@@ -26,12 +26,12 @@
 | Logaria 策略         | [architecture.md](./architecture.md#日志策略与生命周期)       | 打包器注入、预设合并和运行时作用域归属                                                |
 | 文档合并与发布       | [technology-stack.md](./technology-stack.md#任务编排)         | 合并失败、预发布渠道和仓库选择                                                        |
 | Package 文档侧栏     | [architecture.md](./architecture.md#package-文档侧栏)         | 一致的行尺寸与分组间距、紫色／蓝色标识、焦点与强制对比度、移动点击区域及原生交互检查  |
-| 工具链与强制约束     | [technology-stack.md](./technology-stack.md)                  | 包管理器、Node.js、模块格式、任务执行、构建工具和治理工具                             |
+| 工具链与强制约束     | [technology-stack.md](./technology-stack.md)                  | 包管理器、开发与运行时 Node.js 范围、构建工具和 Limina 预览包                         |
 | Workspace 与包边界   | [architecture.md](./architecture.md)                          | Workspace 布局、发布单元、私有包、依赖方向、adapter 边界、构建边界和根落地页展示      |
 | 第三方 npm 依赖准入  | [dependency-admission.md](./dependency-admission.md)          | 必要性、npm 采用情况、生产产物影响、许可证兼容性、废弃版本拒绝规则和维护状态比较      |
-| 历史分离与外部 CLI   | [history-extraction.md](./history-extraction.md)              | 冻结基线、归档、npm 固定版本、changelog 映射基线和验证边界                            |
+| 历史分离与外部 CLI   | [history-extraction.md](./history-extraction.md)              | 冻结基线、归档、最初的 npm 固定版本、changelog 映射基线和验证边界                     |
 
-根级[意图记录](./intent.md) 不定义 Limina、Logaria 或 VitePress 集成的完整长期意图。Limina 实现记录保存在原历史归档中。[history-extraction.md](./history-extraction.md) 拥有本仓库的历史分离和外部 CLI 依赖事实。如果 Logaria 或 VitePress 集成需要稳定的产品边界或决策历史，应新增相应领域的记录，而不是无限扩充根意图记录。
+根级[意图记录](./intent.md) 不定义 Limina、Logaria 或 VitePress 集成的完整长期意图。Limina 实现记录保存在原历史归档中。[history-extraction.md](./history-extraction.md) 记录最初的 npm 迁移。[技术栈](./technology-stack.md#limina) 记录当前 CLI。如果 Logaria 或 VitePress 集成需要稳定的产品边界或决策历史，应新增相应领域的记录，而不是无限扩充根意图记录。
 
 ## 双语发布与维护
 

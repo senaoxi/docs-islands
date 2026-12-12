@@ -14,7 +14,7 @@ The root `preinstall` script runs `only-allow pnpm`. Repository installation is 
 
 The root manifest pins `packageManager` to `pnpm@11.9.0` and requires pnpm `>=11.9.0`. `pnpm-workspace.yaml` enables `engineStrict`, package-manager version management, and strict catalog mode.
 
-The root Node.js range is `^22.18.0 || >=24.11.0`. The implementation enforces this exact range. The repository does not establish why intermediate versions are excluded.
+The private root requires Node.js `^22.22.3 || ^24.15.0 || >=26.0` to run the Limina preview. With `engineStrict`, pnpm checks the configured `nodeVersion` even when the host runs a newer Node.js. The workspace targets 22.22.3 and CI uses 22.22.3 and 24.15.0 as its development baselines. The published packages retain their own runtime range of `^22.18.0 || >=24.11.0`.
 
 The root project and the primary TypeScript workspace packages use `"type": "module"`. Rolldown and tsdown build configurations emit ESM for the inspected public and internal package outputs.
 
@@ -117,11 +117,11 @@ attachments. The MPA integration smoke remains a Node-only Vitest test.
 
 ## Limina
 
-The workspace consumes real npm `limina@0.4.0` through an exact dev catalog pin and nine development dependency references. Root scripts use it for the default check, named graph/lib/vue/consumer pipelines, package artifact checks and release checks. Root configuration remains the repository’s policy owner; no exception or allowlist was added for extraction.
+All nine development consumers use `catalog:dev`. The [workspace catalog](../../pnpm-workspace.yaml) pins the Limina preview at `https://pkg.pr.new/senaoxi/limina@87c2c8b`. The lockfile records its SHA-512 integrity. The tarball declares version `0.5.0`, so the version alone cannot identify this build. Root scripts use the CLI for the default check, named graph/lib/vue/consumer pipelines, package checks and release checks. The root configuration owns these policies.
 
 The CLI’s optional governance peers `@arethetypeswrong/core`, `knip`, `npm-package-json-lint` and `publint` are now explicit root development dependencies, preserving the configured checks formerly supported by Limina’s workspace dev dependencies. Knip stays at the frozen baseline’s `6.38.0`. This is development tooling and does not enter VitePress browser output.
 
-The exact npm version is MIT, not deprecated, and supports the repository’s Node range. Its npm repository and provenance still point to the original `docs-islands` publication at `97fc3accfcc4c4f6aaf9be05e28d0d8c4ec9b08e`; that fact is retained rather than presented as a new independent publication. The installed CLI’s configuration and commands were exercised directly. A version number or absence of a breaking-change label is not capability evidence. See [history-extraction.md](./history-extraction.md) for archive, tag mapping and verification boundaries.
+Keep the root and package CLIs on the same catalog entry. When only the root uses the preview, a package can still run Limina 0.4.0 and reject `scope` in [limina.config.mts](../../limina.config.mts). Exercise both entry points with `pnpm exec limina check` and `pnpm nx run @docs-islands/utils:build --skip-nx-cache`. The [extraction record](./history-extraction.md) covers the original npm pin, archive, tag mapping and verification limits.
 
 ## Logaria and internal packages
 

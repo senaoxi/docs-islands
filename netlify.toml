@@ -1,5 +1,5 @@
 [build.environment]
-  NODE_VERSION = "22.18.0"
+  NODE_VERSION = "22.22.3"
   # don't need playwright for docs build
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
   # docs site deployment requires generating llm text

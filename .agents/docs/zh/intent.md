@@ -32,7 +32,7 @@
 
 仓库开发环境通过根 `preinstall` 脚本和包管理器配置强制使用 pnpm。这是仓库约束，并不意味着已发布包的消费者必须使用 pnpm。
 
-Logaria 和 `@docs-islands/vitepress` 是本 workspace 的公开发布单元。发布配置为两者分配独立的包目录、发布目录、版本、changelog 和 tag 前缀。Limina 作为固定到 npm `0.4.0` 的外部开发依赖使用，其源码与发布不再属于本 workspace。
+Logaria 和 `@docs-islands/vitepress` 是本 workspace 的公开发布单元。发布配置为两者分配独立的包目录、发布目录、版本、changelog 和 tag 前缀。工作区将 [Limina](./technology-stack.md#limina) 作为外部开发依赖。其源码与发布由工作区之外的项目管理。
 
 ## 由实现推导的结果
 

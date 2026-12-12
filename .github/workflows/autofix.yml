@@ -3,7 +3,7 @@ name: autofix.ci
 env:
   # Reduce memory usage - 4GB is typically sufficient
   NODE_OPTIONS: --max-old-space-size=4096
-  NODE_VERSION: "22.18.0"
+  NODE_VERSION: "22.22.3"
 
 on:
   pull_request:

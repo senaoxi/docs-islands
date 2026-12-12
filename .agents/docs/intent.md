@@ -32,7 +32,7 @@ The current public Docs Islands entry point is not a general Web application fra
 
 The repository development environment enforces pnpm through the root `preinstall` script and package-manager configuration. This is a repository constraint. It does not establish that consumers of published packages must use pnpm.
 
-Logaria and `@docs-islands/vitepress` are the public release units in this workspace. The release configuration assigns each its own package directory, publish directory, version, changelog, and tag prefix. Limina is consumed as an external development dependency pinned to npm `0.4.0`; its source and release are outside this workspace.
+Logaria and `@docs-islands/vitepress` are the public release units in this workspace. The release configuration assigns each its own package directory, publish directory, version, changelog, and tag prefix. The workspace uses [Limina](./technology-stack.md#limina) as an external development dependency. Its source and release are outside this workspace.
 
 ## Derived implementation consequences
 

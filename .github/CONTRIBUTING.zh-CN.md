@@ -129,7 +129,7 @@
 
 ## 开发环境配置
 
-你需要 [Node.js](https://nodejs.org) `^22.18.0 || >=24.11.0` 以及 [pnpm](https://pnpm.io) 10.17.0+。
+你需要 [Node.js](https://nodejs.org) `^22.22.3 || ^24.15.0 || >=26.0` 以及 [pnpm](https://pnpm.io) 11.9.0。
 
 克隆仓库：
 

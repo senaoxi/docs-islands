@@ -129,7 +129,7 @@ Rules:
 
 ## Development Setup
 
-You will need [Node.js](https://nodejs.org) `^22.18.0 || >=24.11.0` and [pnpm](https://pnpm.io) 10.17.0+.
+You will need [Node.js](https://nodejs.org) `^22.22.3 || ^24.15.0 || >=26.0` and [pnpm](https://pnpm.io) 11.9.0.
 
 Clone the repository:
 

@@ -20,7 +20,7 @@ Only a new candidate branch and `archive/pre-limina-extraction-20261002` are int
 
 ## Real npm migration
 
-All nine development consumers use `limina: catalog:dev`, backed by the exact `limina: 0.4.0` dev catalog entry. A literal version in every manifest would violate the repository's catalog lint rule. This shared exact pin has no range and resolves to the real registry package, not a workspace link or embedded build. Pnpm regenerates the final lock and a separate clean worktree verifies frozen installation.
+At extraction, all nine development consumers used `limina: catalog:dev` with the exact registry version `0.4.0`. A literal version in every manifest would violate the catalog lint rule. Pnpm regenerated the lockfile and a separate clean worktree verified frozen installation. See [Limina](./technology-stack.md#limina) for the current CLI source and Node.js requirements.
 
 `@arethetypeswrong/core`, `knip`, `npm-package-json-lint` and `publint` are explicit root development dependencies because the configured optional governance peers were previously available through Limina's own workspace development dependencies. Knip remains at the baseline's `6.38.0`; governance policies and checker/proof exceptions are preserved.
 

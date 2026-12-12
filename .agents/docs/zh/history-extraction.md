@@ -20,7 +20,7 @@
 
 ## 真实 npm 迁移
 
-九处开发消费者均使用 `limina: catalog:dev`，由 dev catalog 中精确的 `limina: 0.4.0` 支持。每个 manifest 写字面版本会违反仓库的 catalog lint 规则。此共享精确固定没有范围，解析到真实 registry 包，而非 workspace 链接或内嵌构建。最终 lock 由 pnpm 重新生成，并在独立干净 worktree 中验证 frozen 安装。
+分离时，九处开发依赖均通过 `limina: catalog:dev` 使用固定的 registry 版本 `0.4.0`。在每个 manifest 中写字面版本会违反 catalog lint 规则。pnpm 重新生成了锁文件，并在独立干净的 worktree 中验证了冻结安装。当前 CLI 来源和 Node.js 要求见 [Limina](./technology-stack.md#limina)。
 
 `@arethetypeswrong/core`、`knip`、`npm-package-json-lint` 与 `publint` 成为显式根开发依赖，因为配置中的可选治理 peers 此前通过 Limina 自身 workspace 开发依赖提供。Knip 保持基线的 `6.38.0`；治理策略及 checker/proof exceptions 均保留。
 

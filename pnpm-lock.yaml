@@ -103,8 +103,8 @@ catalogs:
       specifier: ^2.0.0
       version: 2.0.0
     limina:
-      specifier: 0.4.0
-      version: 0.4.0
+      specifier: https://pkg.pr.new/senaoxi/limina@87c2c8b
+      version: 0.5.0
     lint-staged:
       specifier: ^16.1.5
       version: 16.2.6
@@ -413,7 +413,7 @@ importers:
         version: 6.38.0
       limina:
         specifier: catalog:dev
-        version: 0.4.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       lint-staged:
         specifier: catalog:dev
         version: 16.2.6
@@ -625,7 +625,7 @@ importers:
         version: 28.0.0(supports-color@7.2.0)
       limina:
         specifier: catalog:dev
-        version: 0.4.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       logaria:
         specifier: catalog:dev
         version: 0.0.3(@rollup/plugin-replace@6.0.3(rollup@4.63.4))(rolldown@1.2.10)(supports-color@7.2.0)
@@ -719,7 +719,7 @@ importers:
         version: 2.4.1
       limina:
         specifier: catalog:dev
-        version: 0.4.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       prettier:
         specifier: catalog:format
         version: 3.5.3
@@ -798,7 +798,7 @@ importers:
         version: 28.0.0(supports-color@7.2.0)
       limina:
         specifier: catalog:dev
-        version: 0.4.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       magic-string:
         specifier: catalog:dev
         version: 0.30.21
@@ -896,7 +896,7 @@ importers:
         version: 9.39.2(jiti@2.7.0)
       limina:
         specifier: catalog:dev
-        version: 0.4.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       logaria:
         specifier: catalog:dev
         version: 0.0.3(@rollup/plugin-replace@6.0.3(rollup@4.63.4))(rolldown@1.2.10)(supports-color@7.2.0)
@@ -996,7 +996,7 @@ importers:
         version: 28.0.0(supports-color@7.2.0)
       limina:
         specifier: catalog:dev
-        version: 0.4.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       magic-string:
         specifier: catalog:dev
         version: 0.30.21
@@ -1190,7 +1190,7 @@ importers:
         version: 7.1.0
       limina:
         specifier: catalog:dev
-        version: 0.4.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       playwright-chromium:
         specifier: catalog:test
         version: 1.62.0
@@ -1245,7 +1245,7 @@ importers:
         version: 17.12.0
       limina:
         specifier: catalog:dev
-        version: 0.4.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       logaria:
         specifier: catalog:dev
         version: 0.0.3(@rollup/plugin-replace@6.0.3(rollup@4.63.4))(rolldown@1.2.10)(supports-color@7.2.0)
@@ -1306,7 +1306,7 @@ importers:
         version: 2.0.0
       limina:
         specifier: catalog:dev
-        version: 0.4.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       logaria:
         specifier: catalog:dev
         version: 0.0.3(@rollup/plugin-replace@6.0.3(rollup@4.63.4))(rolldown@1.2.10)(supports-color@7.2.0)
@@ -5696,6 +5696,7 @@ packages:
       }
     cpu: [arm64]
     os: [android]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-darwin-arm64@0.10.2':
     resolution:
@@ -5704,6 +5705,7 @@ packages:
       }
     cpu: [arm64]
     os: [darwin]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-darwin-x64@0.10.2':
     resolution:
@@ -5712,6 +5714,7 @@ packages:
       }
     cpu: [x64]
     os: [darwin]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-freebsd-x64@0.10.2':
     resolution:
@@ -5720,6 +5723,7 @@ packages:
       }
     cpu: [x64]
     os: [freebsd]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-linux-arm-gnu@0.10.2':
     resolution:
@@ -5729,6 +5733,7 @@ packages:
     cpu: [arm]
     os: [linux]
     libc: [glibc]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-linux-arm-musl@0.10.2':
     resolution:
@@ -5738,6 +5743,7 @@ packages:
     cpu: [arm]
     os: [linux]
     libc: [musl]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-linux-arm64-gnu@0.10.2':
     resolution:
@@ -5747,6 +5753,7 @@ packages:
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-linux-arm64-musl@0.10.2':
     resolution:
@@ -5756,6 +5763,7 @@ packages:
     cpu: [arm64]
     os: [linux]
     libc: [musl]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-linux-x64-gnu@0.10.2':
     resolution:
@@ -5765,6 +5773,7 @@ packages:
     cpu: [x64]
     os: [linux]
     libc: [glibc]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-linux-x64-musl@0.10.2':
     resolution:
@@ -5774,6 +5783,7 @@ packages:
     cpu: [x64]
     os: [linux]
     libc: [musl]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-win32-arm64@0.10.2':
     resolution:
@@ -5782,6 +5792,7 @@ packages:
       }
     cpu: [arm64]
     os: [win32]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-codegen/binding-win32-x64@0.10.2':
     resolution:
@@ -5790,6 +5801,7 @@ packages:
       }
     cpu: [x64]
     os: [win32]
+    deprecated: yuku-codegen is pure JavaScript since 0.14
 
   '@yuku-parser/binding-android-arm64@0.10.2':
     resolution:
@@ -5798,6 +5810,7 @@ packages:
       }
     cpu: [arm64]
     os: [android]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-darwin-arm64@0.10.2':
     resolution:
@@ -5806,6 +5819,7 @@ packages:
       }
     cpu: [arm64]
     os: [darwin]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-darwin-x64@0.10.2':
     resolution:
@@ -5814,6 +5828,7 @@ packages:
       }
     cpu: [x64]
     os: [darwin]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-freebsd-x64@0.10.2':
     resolution:
@@ -5822,6 +5837,7 @@ packages:
       }
     cpu: [x64]
     os: [freebsd]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-linux-arm-gnu@0.10.2':
     resolution:
@@ -5831,6 +5847,7 @@ packages:
     cpu: [arm]
     os: [linux]
     libc: [glibc]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-linux-arm-musl@0.10.2':
     resolution:
@@ -5840,6 +5857,7 @@ packages:
     cpu: [arm]
     os: [linux]
     libc: [musl]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-linux-arm64-gnu@0.10.2':
     resolution:
@@ -5849,6 +5867,7 @@ packages:
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-linux-arm64-musl@0.10.2':
     resolution:
@@ -5858,6 +5877,7 @@ packages:
     cpu: [arm64]
     os: [linux]
     libc: [musl]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-linux-x64-gnu@0.10.2':
     resolution:
@@ -5867,6 +5887,7 @@ packages:
     cpu: [x64]
     os: [linux]
     libc: [glibc]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-linux-x64-musl@0.10.2':
     resolution:
@@ -5876,6 +5897,7 @@ packages:
     cpu: [x64]
     os: [linux]
     libc: [musl]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-win32-arm64@0.10.2':
     resolution:
@@ -5884,6 +5906,7 @@ packages:
       }
     cpu: [arm64]
     os: [win32]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-parser/binding-win32-x64@0.10.2':
     resolution:
@@ -5892,6 +5915,7 @@ packages:
       }
     cpu: [x64]
     os: [win32]
+    deprecated: yuku-parser runs on yuku-core since 0.14
 
   '@yuku-toolchain/types@0.10.2':
     resolution:
@@ -6956,6 +6980,7 @@ packages:
         integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==,
       }
     engines: { node: ^22.18.0 || >=24.0.0 }
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -8900,16 +8925,18 @@ packages:
       }
     engines: { node: '>=14' }
 
-  limina@0.4.0:
+  limina@https://pkg.pr.new/senaoxi/limina@87c2c8b:
     resolution:
       {
-        integrity: sha512-MccSAbbrz3uBQwj9FkWGZppCofI2OhKel9af4UQbShPg0h4cgZ/KDErYA+6XsbH54FMhjYmii6+fd+7+6eMXkQ==,
+        integrity: sha512-P+B770aomQWsmj5NPPwIm6YgwXRCr7WpEaQKs3j2lDw56uOGBeh6Taf9cIjkDz9IMcimw0RFKIdcvGNTeLWraw==,
+        tarball: https://pkg.pr.new/senaoxi/limina@87c2c8b,
       }
-    engines: { node: ^22.18.0 || >=24.11.0 }
+    version: 0.5.0
+    engines: { node: ^22.22.3 || ^24.15.0 || >=26.0 }
     hasBin: true
     peerDependencies:
       '@arethetypeswrong/core': ^0.18.3
-      '@astrojs/check': 0.9.10
+      '@astrojs/check': '>=0.9.6 <0.10.0'
       '@typescript/native-preview': '>=7.0.0-dev.20260421.2 <7.0.0'
       knip: '>=6.0.0 <7.0.0'
       npm-package-json-lint: '>=9.1.0 <10.0.0'
@@ -8918,7 +8945,7 @@ packages:
       svelte2tsx: ^0.7.61
       tsx: ^4.9.0
       typescript: ~6.0.3
-      vue-tsc: '>=2.2.0 <=2.2.12 || >=3.2.0 <=3.2.4'
+      vue-tsc: ^2.2.0 || ^3.2.0
     peerDependenciesMeta:
       '@arethetypeswrong/core':
         optional: true
@@ -12294,18 +12321,21 @@ packages:
       {
         integrity: sha512-UnG9mA6giglCvSErft2/40TVFX750Sj1xgwddPLpG7J7rlr/P1wPADg9G2RK+d/1tNLtRVoLdMMOMVBB9561TQ==,
       }
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-codegen@0.10.2:
     resolution:
       {
         integrity: sha512-hentl2dtrF6cPjiAirtkfxfFZBA6Hdm61UqRJ7cA0qrlDNMk9PZGOjw5w1mx3E0hu/6pHcJF4dJW+D0SXHPZOA==,
       }
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-parser@0.10.2:
     resolution:
       {
         integrity: sha512-CgaU0/PPjCAIEZ3WQroosOxTY3eeKldAN3h+vk8pMNz4+jl1CZzBR4pW+K/rRPF112VooCL5FdjJoiMNjDrL2A==,
       }
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   zod-validation-error@1.5.0:
     resolution:
@@ -16757,7 +16787,7 @@ snapshots:
 
   lilconfig@3.1.3: {}
 
-  limina@0.4.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3)):
+  limina@https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3)):
     dependencies:
       oxc-resolver: 11.24.2
       picomatch: 4.0.5

@@ -13,7 +13,7 @@ const overlapConfig = [
 
 export default defineConfig({
   // Shared checker source config coverage used by graph, proof, paths, and typecheck checks.
-  config: {
+  scope: {
     checkers: {
       tsgo: {
         include: ['packages/**/tsconfig.json'],
@@ -46,10 +46,9 @@ export default defineConfig({
         '**/tsconfig.*.json',
       ],
     },
-  },
-
-  regions: {
-    extendNestedPackageScopes: true,
+    regions: {
+      extendNestedPackageScopes: true,
+    },
   },
 
   // Workspace dependency usages that static source and package script analysis

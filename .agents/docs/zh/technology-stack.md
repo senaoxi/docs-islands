@@ -14,7 +14,7 @@
 
 根 manifest 将 `packageManager` 固定为 `pnpm@11.9.0`，并要求 pnpm `>=11.9.0`。`pnpm-workspace.yaml` 启用了 `engineStrict`、包管理器版本管理和严格 catalog 模式。
 
-根 Node.js 范围为 `^22.18.0 || >=24.11.0`。实现强制执行这个精确范围，但仓库没有建立排除中间版本的理由。
+私有根项目要求 Node.js `^22.22.3 || ^24.15.0 || >=26.0` 以运行 Limina 预览包。启用 `engineStrict` 后，即便主机使用更新的 Node.js，pnpm 仍会检查配置中的 `nodeVersion`。工作区以 22.22.3 为目标，CI 的开发基线为 22.22.3 和 24.15.0。已发布包保留自身的运行时范围 `^22.18.0 || >=24.11.0`。
 
 根项目和主要 TypeScript workspace 包使用 `"type": "module"`。已检查的公开与内部包产物，其 Rolldown 和 tsdown 构建配置均输出 ESM。
 
@@ -103,11 +103,11 @@ VitePress consumer smoke suite 使用 Vitest fixtures：Chromium 的 scope 是 w
 
 ## Limina
 
-Workspace 通过 dev catalog 的精确版本和九个开发依赖引用使用真实 npm `limina@0.4.0`。根脚本使用它执行 default check、命名的 graph/lib/vue/consumer pipelines、package 产物检查与 release 检查。根配置仍是本仓库的策略 owner；分离没有新增 exception 或 allowlist。
+九处开发依赖均使用 `catalog:dev`。[工作区目录](../../../pnpm-workspace.yaml) 将 Limina 预览包固定为 `https://pkg.pr.new/senaoxi/limina@87c2c8b`，锁文件记录其 SHA-512 完整性校验值。压缩包声明的版本为 `0.5.0`，仅凭版本号无法识别这份构建。根脚本通过该 CLI 执行默认检查、具名的 graph/lib/vue/consumer 流水线、包检查和发布检查。根配置负责这些策略。
 
 CLI 的可选治理 peers `@arethetypeswrong/core`、`knip`、`npm-package-json-lint` 与 `publint` 现在是显式根开发依赖，保留原来由 Limina workspace 开发依赖提供支持的已配置检查。Knip 保持冻结基线的 `6.38.0`。这些是开发工具，不进入 VitePress 浏览器产物。
 
-该精确 npm 版本使用 MIT、未标记废弃，并支持仓库的 Node 范围。它的 npm repository 与 provenance 仍指向 `97fc3accfcc4c4f6aaf9be05e28d0d8c4ec9b08e` 上原有 `docs-islands` 发布；如实保留这一事实，不将它表述为新的独立发布。安装的 CLI 配置与命令已直接执行验证。版本号或没有 breaking-change 标记不能作为能力证据。归档、tag 映射与验证边界见 [history-extraction.md](./history-extraction.md)。
+根目录和各包的 CLI 应共用同一目录条目。仅在根目录使用预览包时，子包仍可能运行 Limina 0.4.0，因而拒绝 [limina.config.mts](../../../limina.config.mts) 中的 `scope`。分别通过 `pnpm exec limina check` 与 `pnpm nx run @docs-islands/utils:build --skip-nx-cache` 检查两个入口。[分离记录](./history-extraction.md) 保留最初的 npm 固定版本、归档、标签映射和验证边界。
 
 ## Logaria 与内部包
 
