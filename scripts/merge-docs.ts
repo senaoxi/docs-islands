@@ -137,6 +137,7 @@ async function mergeDistDirectories(packages: PackageInfo[]): Promise<void> {
 
   MergeDocsLogger.info(`main dist directory: ${mainDistPath}`);
 
+  const failedPackages: string[] = [];
   for (const pkg of packages) {
     const packageMergeElapsed = createElapsedTimer();
     try {
@@ -179,11 +180,16 @@ async function mergeDistDirectories(packages: PackageInfo[]): Promise<void> {
         packageMergeElapsed(),
       );
     } catch (error) {
+      failedPackages.push(pkg.name);
       MergeDocsLogger.error(
         `failed to merge ${pkg.name}: ${formatErrorMessage(error)}`,
         packageMergeElapsed(),
       );
     }
+  }
+
+  if (failedPackages.length > 0) {
+    throw new Error(`Incomplete docs for ${failedPackages.join(', ')}`);
   }
 }
 
@@ -215,10 +221,10 @@ async function main(): Promise<void> {
       `docs merge failed: ${formatErrorMessage(error)}`,
       totalElapsed(),
     );
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  main();
+if (import.meta.main) {
+  await main();
 }
