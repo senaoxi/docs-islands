@@ -79,9 +79,11 @@ loggerPlugin.farm({ config, treeshake });
 
 :::
 
-All adapters share the same options and behave identically — the runtime semantics do not change between bundlers.
-
 Each plugin instance compiles its own pruning policy. Creating another instance does not replace that policy or configure the build process's default runtime scope. The injected config belongs to the bundle produced by that instance.
+
+Bundle the `logaria` runtime so the plugin can inject its config. Vite SSR includes it automatically. If you explicitly externalize `logaria` in Vite SSR or esbuild, the build reports a conflict. Remove the external setting or omit the plugin and configure the external runtime with [`setLoggerConfig()`](./runtime-config.md#levels).
+
+The esbuild adapter only prunes JavaScript and TypeScript files. It leaves asset loaders, data URLs, and files that need no pruning to esbuild.
 
 ## Options
 
@@ -102,7 +104,7 @@ Rollup hosts must install `@rollup/plugin-replace` before using `loggerPlugin.ro
 pnpm add -D @rollup/plugin-replace
 ```
 
-The Rollup adapter prepends `@rollup/plugin-replace` so Logaria can inline the same control constants that other bundlers inject through their native `define` hooks. Other adapters do **not** need this peer dependency.
+The Rollup adapter limits `@rollup/plugin-replace` to Logaria runtime modules. Rolldown uses its native `transform.define` option. Both preserve application strings and object keys that match Logaria's internal constant names.
 
 ## Tree-Shaking Coverage
 

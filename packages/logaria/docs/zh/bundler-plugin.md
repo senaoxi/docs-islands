@@ -79,9 +79,11 @@ loggerPlugin.farm({ config, treeshake });
 
 :::
 
-所有适配器共享同一份选项与行为——运行时语义不会因为打包工具不同而变化。
-
 每个插件实例编译自己的裁剪策略。创建另一个实例不会替换该策略，也不会修改构建进程的默认运行时作用域。注入配置归属于该实例生成的打包产物。
+
+请将 `logaria` 运行时打入产物，让插件能注入配置。Vite SSR 默认会将它打入产物。在 Vite SSR 或 esbuild 中显式外置 `logaria` 时，构建会报告配置冲突。可以移除外置设置，也可以移除插件并通过 [`setLoggerConfig()`](./runtime-config.md#levels) 配置外置的运行时。
+
+esbuild 适配器只裁剪 JavaScript 和 TypeScript 文件。资源加载器、数据 URL 和不需要裁剪的文件仍由 esbuild 处理。
 
 ## 选项
 
@@ -102,7 +104,7 @@ Rollup 宿主需要在使用 `loggerPlugin.rollup(...)` 之前安装 `@rollup/pl
 pnpm add -D @rollup/plugin-replace
 ```
 
-Rollup 适配器会在前面挂上 `@rollup/plugin-replace`，让 Logaria 能够以与其他打包工具一致的方式注入控制常量。其他适配器**无需**此对等依赖。
+Rollup 适配器仅对 Logaria 运行时模块应用 `@rollup/plugin-replace`。Rolldown 使用原生的 `transform.define` 选项。两者都会保留应用中与 Logaria 内部常量同名的字符串和对象键。
 
 ## 裁剪覆盖范围
 

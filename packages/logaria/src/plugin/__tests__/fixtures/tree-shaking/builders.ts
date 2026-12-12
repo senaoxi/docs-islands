@@ -339,7 +339,6 @@ const buildEsbuildFixture = async (
   const result = await esbuild.build({
     bundle: true,
     entryPoints: [fixture.entry],
-    external: [LOGGER_MODULE_ID],
     format: 'esm',
     plugins: [loggerPlugin.esbuild(resolveFixturePluginOptions(fixture))],
     write: false,

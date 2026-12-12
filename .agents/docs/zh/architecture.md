@@ -170,6 +170,8 @@ Logaria 独立打包和发布，在结构上不与 `@docs-islands/core` 耦合�
 
 ### 日志策略与生命周期
 
+打包器注入的默认策略属于相应的运行时副本。普通副本可以初始化共享默认值，但不会替换受控副本的策略。先按顺序合并具名预设，再对用户覆盖应用限制。[打包器测试](../../../packages/logaria/src/plugin/__tests__/bundler-runtime.spec.ts) 实际执行产物，检查资源 loader、Vite SSR 引入运行时的行为，以及与构建常量同名的字面量字符串。仅裁剪调用无法配置外置运行时。
+
 每个构建插件实例持有编译后的裁剪策略，不把它注册到构建进程的默认运行时作用域。运行时输出与裁剪复用同一配置判定函数。公开的直接转换接口保留显式作用域契约。裁剪仅处理静态支持且参数求值安全的调用，用空语句保留无花括号控制流；选项存在歧义时保留调用，由运行时过滤。参见 [`plugin/index.ts`](../../../packages/logaria/src/plugin/index.ts)、[`plugin/transform.ts`](../../../packages/logaria/src/plugin/transform.ts) 和 [`tree-shaking-safety.spec.ts`](../../../packages/logaria/src/__tests__/tree-shaking-safety.spec.ts)。
 
 作用域重置同时删除配置和日志器复用缓存。重新注册后，新创建操作得到新的 main/group 对象；外部仍持有的引用继续读取当前配置，并在显式作用域缺失时抛错。活跃作用域的名称缓存仍保留到重置。缓存是内部实现，不新增公开 dispose API。构建插件受控的默认作用域，在根入口和 scoped 公开接口中都限制配置修改。预设解析不修改可复用或冻结的输入。诊断摘要只访问选中的键对应的属性值，序列化失败有兜底；键枚举与排序的工作量不受输出键数量上限约束。参见 [`instances.ts`](../../../packages/logaria/src/core/instances.ts)、[`config.ts`](../../../packages/logaria/src/core/config.ts)、[`runtime-regressions.spec.ts`](../../../packages/logaria/src/__tests__/runtime-regressions.spec.ts) 和 [`controlled-runtime.spec.ts`](../../../packages/logaria/src/plugin/__tests__/controlled-runtime.spec.ts)。

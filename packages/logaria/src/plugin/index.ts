@@ -1,12 +1,11 @@
 import type rollupReplace from '@rollup/plugin-replace';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { InputOptions as RolldownInputOptions } from 'rolldown';
 import type {
-  InputOptions as RolldownInputOptions,
-  RolldownPluginOption,
-} from 'rolldown';
-import type { replacePlugin as rolldownReplace } from 'rolldown/plugins';
-import type {
+  PluginContext,
   InputOptions as RollupInputOptions,
   InputPluginOption as RollupInputPluginOption,
 } from 'rollup';
@@ -48,10 +47,11 @@ const importWithError = async <T>(
 };
 
 const LOGGER_PLUGIN_NAME = 'docs-islands:logger';
-const ROLLDOWN_REPLACE_PLUGIN_OPTIONS = {
-  preventAssignment: true,
-};
+const EXTERNAL_RUNTIME_ERROR =
+  'Cannot configure external "logaria". Bundle the Logaria runtime or remove loggerPlugin.';
 const ROLLUP_REPLACE_PLUGIN_OPTIONS = {
+  include:
+    /\/logaria\/(?:dist\/)?(?:chunks\/[^/]+\.js|(?:core\/)?index\.js|src\/core\/config\.ts)$/,
   preventAssignment: true,
 };
 
@@ -71,15 +71,12 @@ export interface LoggerPluginOptions {
 
 interface ViteUserConfigWithDefine {
   define?: Record<string, unknown>;
+  ssr?: { external?: string[] | true };
 }
 
 interface ViteResolvedConfigWithCommand {
   command?: string;
-}
-
-interface EsbuildBuildOptionsWithDefine {
-  define?: Record<string, string>;
-  watch?: unknown;
+  build?: { ssr?: string | boolean };
 }
 
 interface FarmUserConfigWithDefine {
@@ -100,10 +97,6 @@ interface DefinePluginLikeCompiler {
   };
 }
 
-interface EsbuildPluginBuildLike {
-  initialOptions?: EsbuildBuildOptionsWithDefine;
-}
-
 interface FarmCompilationContextLike {
   command?: string;
   config?: {
@@ -121,7 +114,6 @@ interface FarmCompilationContextLike {
 }
 
 interface LoggerPluginNativeBuildContext {
-  build?: EsbuildPluginBuildLike;
   context?: FarmCompilationContextLike;
   compiler?: DefinePluginLikeCompiler;
   framework?: string;
@@ -144,14 +136,6 @@ const createLoggerPluginDefines = (
   __DOCS_ISLANDS_DEFAULT_LOGGER_CONTROLLED__: JSON.stringify(true),
   __DOCS_ISLANDS_DEFAULT_LOGGER_CONFIG__: JSON.stringify(config ?? null),
 });
-
-const prependRolldownPlugin = (
-  plugins: RolldownInputOptions['plugins'],
-  plugin: RolldownPluginOption,
-): RolldownInputOptions['plugins'] => [
-  plugin,
-  ...(plugins === undefined ? [] : [plugins]),
-];
 
 const prependRollupPlugin = (
   plugins: RollupInputOptions['plugins'],
@@ -176,22 +160,6 @@ const createRollupOptionsHook =
           ...ROLLUP_REPLACE_PLUGIN_OPTIONS,
           values: defines,
         }),
-      ),
-    };
-  };
-
-const createRolldownOptionsHook =
-  (defines: Record<string, string>) =>
-  async (options: RolldownInputOptions): Promise<RolldownInputOptions> => {
-    const { replacePlugin } = await importWithError<{
-      replacePlugin: typeof rolldownReplace;
-    }>('rolldown/plugins', import.meta.url);
-
-    return {
-      ...options,
-      plugins: prependRolldownPlugin(
-        options.plugins,
-        replacePlugin(defines, ROLLDOWN_REPLACE_PLUGIN_OPTIONS),
       ),
     };
   };
@@ -238,11 +206,6 @@ const readModeIsBuild = (
 const readWatchIsBuild = (watch: unknown, fallback: boolean): boolean =>
   watch === undefined || watch === null || watch === false ? fallback : false;
 
-const readEsbuildIsBuild = (
-  build: EsbuildPluginBuildLike | undefined,
-  fallback: boolean,
-): boolean => readWatchIsBuild(build?.initialOptions?.watch, fallback);
-
 const readFarmIsBuild = (
   context: FarmCompilationContextLike | undefined,
   fallback: boolean,
@@ -277,10 +240,6 @@ const readNativeBuildContextIsBuild = (
     return context.compiler
       ? readCompilerIsBuild(context.compiler, fallback)
       : fallback;
-  }
-
-  if (context.framework === 'esbuild') {
-    return readEsbuildIsBuild(context.build, fallback);
   }
 
   if (context.framework === 'farm') {
@@ -333,6 +292,58 @@ const factory: UnpluginFactory<LoggerPluginOptions | undefined> = (
   const compiledConfig = resolveLoggerConfig(loggerConfig);
   const shouldTreeshake = options.treeshake === true;
   let isBuild = readInitialIsBuild(meta);
+  let isSsrBuild = false;
+
+  if (meta.framework === 'esbuild') {
+    return {
+      name: LOGGER_PLUGIN_NAME,
+      esbuild: {
+        setup(build) {
+          const config = build.initialOptions;
+          config.define ??= {};
+          Object.assign(config.define, defines);
+          if (
+            config.packages === 'external' ||
+            config.external?.includes(DEFAULT_LOGGER_MODULE_ID)
+          ) {
+            build.onResolve({ filter: /^logaria(?:\/core)?$/ }, () => {
+              throw new Error(EXTERNAL_RUNTIME_ERROR);
+            });
+          }
+          if (
+            !shouldTreeshake ||
+            ('watch' in config && !readWatchIsBuild(config.watch, isBuild))
+          ) {
+            return;
+          }
+          build.onLoad(
+            { filter: /\.[cm]?[jt]sx?$/, namespace: 'file' },
+            async ({ path: filename }) => {
+              const loader =
+                config.loader?.[path.extname(filename)] ?? 'default';
+              if (!['default', 'js', 'jsx', 'ts', 'tsx'].includes(loader)) {
+                return null;
+              }
+              const result = await transformLoggerTreeShakingForConfig(
+                await readFile(filename, 'utf8'),
+                filename,
+                DEFAULT_LOGGER_MODULE_ID,
+                compiledConfig,
+              );
+              if (!result) {
+                return null;
+              }
+              return {
+                contents: `${result.code}\n//# sourceMappingURL=${result.map.toUrl()}`,
+                loader,
+                resolveDir: path.dirname(filename),
+              };
+            },
+          );
+        },
+      },
+    };
+  }
 
   return {
     name: LOGGER_PLUGIN_NAME,
@@ -341,23 +352,31 @@ const factory: UnpluginFactory<LoggerPluginOptions | undefined> = (
       config(config: ViteUserConfigWithDefine) {
         config.define ??= {};
         Object.assign(config.define, defines);
+        return config.ssr?.external === true
+          ? undefined
+          : { ssr: { noExternal: [DEFAULT_LOGGER_MODULE_ID] } };
       },
       configResolved(config: ViteResolvedConfigWithCommand) {
         isBuild = config.command === 'build';
+        isSsrBuild = Boolean(config.build?.ssr);
       },
-    },
-    esbuild: {
-      config(config: EsbuildBuildOptionsWithDefine) {
-        config.define ??= {};
-        Object.assign(config.define, defines);
-        isBuild = readWatchIsBuild(config.watch, isBuild);
+      generateBundle(this: PluginContext) {
+        if (
+          isSsrBuild &&
+          this.getModuleInfo(DEFAULT_LOGGER_MODULE_ID)?.isExternal
+        ) {
+          throw new Error(EXTERNAL_RUNTIME_ERROR);
+        }
       },
     },
     rollup: {
       options: createRollupOptionsHook(defines),
     },
     rolldown: {
-      options: createRolldownOptionsHook(defines),
+      options(options: RolldownInputOptions) {
+        options.transform ??= {};
+        options.transform.define = { ...options.transform.define, ...defines };
+      },
     },
     farm: {
       config(config: FarmUserConfigWithDefine) {
