@@ -99,6 +99,8 @@ When reporting bugs or requesting features, please:
   pnpm test
   ```
 
+- To run the Logaria tests separately, use `pnpm --filter logaria test`.
+
 - No need to worry about code style as long as you have installed the dev dependencies. Modified files are automatically formatted with Prettier on commit and checked by ESLint.
 
 - PR title must follow the [commit message convention](https://github.com/senaoxi/docs-islands/blob/main/.github/commit-convention.md) so that changelogs can be automatically generated.
@@ -224,6 +226,11 @@ attach provenance attestations.
   pnpm release --package vitepress --type prerelease --preid beta --dry-run --yes
   ```
 
+  Without `--preid`, a prerelease keeps its current channel or starts at
+  `alpha.0` from a stable version. Switching from `alpha.3` to `beta` starts
+  at `beta.0`. The npm tag follows the resulting version unless you explicitly
+  pass `--npm-tag`. The version must still increase.
+
 - Run the release from the repository root. On a local machine, npm publish is
   deferred until the pushed tag triggers GitHub Actions:
 
@@ -238,12 +245,9 @@ attach provenance attestations.
   pnpm release publish --package vitepress
   ```
 
-- Package-local compatibility commands still work:
-
-  ```bash
-  pnpm --filter logaria test
-  pnpm --filter @docs-islands/vitepress changelog --type patch
-  ```
+  For a direct `release publish`, `--registry` selects the same registry for
+  authentication, version checks and publishing. Local flags are not stored
+  in a Git tag or forwarded automatically to the tag-triggered workflow.
 
 Release and publish builds explicitly use production mode, disable sourcemaps,
 and enable minification, even when the shell or local environment files select

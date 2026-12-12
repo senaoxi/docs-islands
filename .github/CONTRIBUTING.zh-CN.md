@@ -99,6 +99,8 @@
   pnpm test
   ```
 
+- 使用 `pnpm --filter logaria test` 单独运行 Logaria 测试。
+
 - 只要安装了开发依赖项，就不需要担心代码风格。修改的文件会在提交时自动使用 Prettier 格式化，并经过 ESLint 检查。
 
 - PR 标题必须遵循 [提交信息约定](./commit-convention.md)，以便自动生成变更日志。
@@ -219,6 +221,8 @@ pnpm docs:link:prod
   pnpm release --package vitepress --type prerelease --preid beta --dry-run --yes
   ```
 
+  省略 `--preid` 时，已有预发布版本沿用当前渠道，从稳定版开始则默认为 `alpha.0`。从 `alpha.3` 切换到 `beta` 时从 `beta.0` 开始。除非显式传入 `--npm-tag`，否则 npm 标签按最终版本推导。新版本仍须高于当前版本。
+
 - 从仓库根目录执行正式 release。本地执行时，npm publish 会等 tag push 后由 GitHub Actions 接管：
 
   ```bash
@@ -231,6 +235,8 @@ pnpm docs:link:prod
   pnpm release publish --package vitepress --dry-run
   pnpm release publish --package vitepress
   ```
+
+  直接执行 `release publish` 时，认证、查重和发布使用 `--registry` 指定的同一仓库。本地选项不会写进 Git 标签，也不会自动传给标签触发的工作流。
 
 Release 与 publish 构建显式使用 production 模式、关闭 sourcemap 并启用压缩，即使 shell 或本地环境文件设置了开发选项也是如此。Nx 构建缓存包含这些环境控制项，避免发布复用开发产物。普通开发构建仍可启用 sourcemap。如果发布检查报告 `.map` 文件或 `sourceMappingURL` 指令，应通过发布流程重新构建；不要手动删除生成文件或绕过发布检查。
 

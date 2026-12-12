@@ -16,11 +16,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 
-it('publishes with production build controls despite inherited development settings', async (t) => {
+it('checks and publishes to the selected registry with production build settings', async (context) => {
   const fixture = mkdtempSync(path.join(tmpdir(), 'release-build-env-'));
   const originalEnv = { ...process.env };
   const builds: { project: string; env: NodeJS.ProcessEnv }[] = [];
-  const published: string[] = [];
+  const registry = 'https://registry.example.invalid/';
+  const registryCommands: string[][] = [];
 
   try {
     writeFileSync(
@@ -59,7 +60,7 @@ it('publishes with production build controls despite inherited development setti
 
     // Exercise the public orchestration; intercept only external processes so
     // the test cannot publish, tag, push, or build the developer's checkout.
-    t.mock.method(
+    context.mock.method(
       childProcess,
       'execFileSync',
       (_command: string, args: unknown, options: unknown) => {
@@ -72,16 +73,16 @@ it('publishes with production build controls despite inherited development setti
           case 'nx':
             builds.push({ project: argv[2]!, env: { ...commandOptions.env } });
             break;
+          case 'whoami':
+          case 'view':
           case 'publish':
-            published.push(commandOptions.cwd);
+            registryCommands.push(argv);
             break;
           case 'rev-parse':
             return 'a'.repeat(40);
           default:
             assert.ok(
-              ['status', 'whoami', 'view', 'run', 'exec', 'pack'].includes(
-                argv[0]!,
-              ),
+              ['status', 'run', 'exec', 'pack'].includes(argv[0]!),
               `Unexpected command: ${argv.join(' ')}`,
             );
         }
@@ -98,6 +99,7 @@ it('publishes with production build controls despite inherited development setti
     )) as typeof import('./release');
     await runPublishCommand({
       packageSelectors: ['logaria', 'vitepress'],
+      registry,
       dryRun: false,
       skipTests: false,
       skipBuild: false,
@@ -105,7 +107,19 @@ it('publishes with production build controls despite inherited development setti
       help: false,
     });
 
-    assert.equal(published.length, 2);
+    assert.deepEqual(registryCommands, [
+      ['whoami', '--registry', registry],
+      ['view', 'logaria@1.0.0', 'version', '--registry', registry],
+      [
+        'view',
+        '@docs-islands/vitepress@1.0.0',
+        'version',
+        '--registry',
+        registry,
+      ],
+      ['publish', '--registry', registry],
+      ['publish', '--registry', registry],
+    ]);
     assert.deepEqual(
       builds.map(({ project }) => project),
       [
@@ -127,7 +141,7 @@ it('publishes with production build controls despite inherited development setti
     );
     assert.equal(process.env.DOCS_ISLANDS_SOURCEMAP, 'true');
   } finally {
-    t.mock.restoreAll();
+    context.mock.restoreAll();
     syncBuiltinESMExports();
     process.env = originalEnv;
     rmSync(fixture, { recursive: true, force: true });

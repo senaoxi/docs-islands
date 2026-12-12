@@ -460,13 +460,11 @@ export function incrementVersion(
     case 'prerelease': {
       if (parsed.prerelease) {
         const prereleaseMatch = /^(.+)\.(\d+)$/.exec(parsed.prerelease);
-        if (prereleaseMatch) {
-          parsed.prerelease = `${prereleaseMatch[1]}.${
-            Number.parseInt(prereleaseMatch[2], 10) + 1
-          }`;
-        } else {
-          parsed.prerelease = `${parsed.prerelease}.1`;
-        }
+        const currentId = prereleaseMatch?.[1] ?? parsed.prerelease;
+        const nextId = preId || currentId;
+        const counter =
+          nextId === currentId ? Number(prereleaseMatch?.[2] ?? 0) + 1 : 0;
+        parsed.prerelease = `${nextId}.${counter}`;
       } else {
         parsed.patch++;
         parsed.prerelease = `${preId || 'alpha'}.0`;
@@ -500,7 +498,6 @@ export function resolveNextVersion(
 export function resolveDefaultNpmTag(
   version: string,
   explicitTag?: string,
-  preId?: string,
 ): string | undefined {
   if (explicitTag) {
     return explicitTag;
@@ -509,10 +506,6 @@ export function resolveDefaultNpmTag(
   const parsed = parseVersion(version);
   if (!parsed.prerelease) {
     return undefined;
-  }
-
-  if (preId) {
-    return preId;
   }
 
   const [prereleaseId] = parsed.prerelease.split('.');
@@ -720,9 +713,9 @@ export async function promptForVersionSelection(
       }
       if (normalized === '4') {
         const preId = (
-          await rl.question('Prerelease id (default: alpha): ')
+          await rl.question('Prerelease id (default: current id or alpha): ')
         ).trim();
-        return { mode: 'prerelease', preId: preId || 'alpha' };
+        return { mode: 'prerelease', preId: preId || undefined };
       }
       if (normalized === '5') {
         const version = (await rl.question('Custom version: ')).trim();

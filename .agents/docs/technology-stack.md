@@ -48,6 +48,8 @@ Root release planning and changelog tag selection share the catalogued `semver` 
 
 ## Task orchestration
 
+The [merge entry](../../scripts/merge-docs.ts) uses Node's ESM main-module flag so paths that need URL escaping also work. A copy failure allows other packages to proceed but fails the overall command. The [release planner](../../scripts/release/shared.ts) increments the current prerelease channel unless explicitly changed. A new channel starts at zero and remains subject to version ordering. Direct [publish](../../scripts/release/release.ts) uses the same registry for authentication, lookup and upload. Tag-triggered CI is a separate invocation.
+
 ### Release build environment and cache
 
 Release and publish orchestration in [release.ts](../../scripts/release/release.ts) supplies production mode, `DOCS_ISLANDS_SOURCEMAP=false`, and `DOCS_ISLANDS_MINIFY=true` to package builds and VitePress dependency builds. These explicit child-process values override inherited development settings. VitePress still distinguishes its local-test build with `DOCS_ISLANDS_TEST=1` from its final build with `DOCS_ISLANDS_TEST=0`; ordinary development builds retain their configurable sourcemaps.

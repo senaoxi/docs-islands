@@ -35,6 +35,43 @@ function plan(from: string, to: string) {
 }
 
 describe('release version precedence', () => {
+  it('uses the selected prerelease channel for the version and both tags', () => {
+    for (const [current, preId, expected, tag] of [
+      ['1.0.0', undefined, '1.0.1-alpha.0', 'alpha'],
+      ['1.0.0', 'beta', '1.0.1-beta.0', 'beta'],
+      ['1.0.1-alpha.0', 'beta', '1.0.1-beta.0', 'beta'],
+      ['1.0.1-alpha', 'beta', '1.0.1-beta.0', 'beta'],
+      ['1.0.1-beta.9', 'rc', '1.0.1-rc.0', 'rc'],
+      ['1.0.1-beta.9', 'beta', '1.0.1-beta.10', 'beta'],
+      ['1.0.1-beta.9', undefined, '1.0.1-beta.10', 'beta'],
+      ['1.0.1-beta', undefined, '1.0.1-beta.1', 'beta'],
+    ] as const) {
+      const release = createReleasePlanFromVersionSelection(
+        releaseConfig(current),
+        { mode: 'prerelease', preId },
+      );
+      assert.equal(release.newVersion, expected);
+      assert.equal(release.gitTag, `logaria/v${expected}`);
+      assert.equal(release.npmTag, tag);
+    }
+  });
+  it('retains explicit npm tags and rejects a prerelease channel downgrade', () => {
+    const release = createReleasePlanFromVersionSelection(
+      releaseConfig('1.0.1-alpha.1'),
+      { mode: 'prerelease', preId: 'beta' },
+      { explicitNpmTag: 'nightly' },
+    );
+    assert.equal(release.newVersion, '1.0.1-beta.0');
+    assert.equal(release.npmTag, 'nightly');
+    assert.throws(
+      () =>
+        createReleasePlanFromVersionSelection(releaseConfig('1.0.1-rc.1'), {
+          mode: 'prerelease',
+          preId: 'beta',
+        }),
+      /must be greater/u,
+    );
+  });
   it('compares numeric prerelease identifiers numerically at every depth', () => {
     for (const [before, after] of [
       ['1.0.0-beta.9', '1.0.0-beta.10'],

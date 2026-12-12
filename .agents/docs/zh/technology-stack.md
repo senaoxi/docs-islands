@@ -48,6 +48,8 @@ Peer dependency 兼容范围保留在各包 manifest 中。部分依赖值还使
 
 ## 任务编排
 
+[文档合并入口](../../../scripts/merge-docs.ts) 使用 Node 的 ESM 主模块标记，在需要 URL 转义的路径下也可以运行。复制失败后会继续尝试其他包，但整个命令以失败结束。[发布规划器](../../../scripts/release/shared.ts) 默认递增当前预发布渠道的序号。显式切换渠道后从零开始，仍受版本排序约束。直接执行 [publish](../../../scripts/release/release.ts) 时，认证、查重和上传使用同一仓库。标签触发的 CI 是另一次独立调用。
+
 ### 发布构建环境与缓存
 
 [release.ts](../../../scripts/release/release.ts) 中的 release 与 publish 编排为包构建和 VitePress 依赖构建显式设置 production 模式、`DOCS_ISLANDS_SOURCEMAP=false` 和 `DOCS_ISLANDS_MINIFY=true`。这些子进程环境值覆盖继承的开发设置。VitePress 仍通过 `DOCS_ISLANDS_TEST=1` 标识本地测试构建，通过 `DOCS_ISLANDS_TEST=0` 标识最终构建；普通开发构建保留可配置的 sourcemap。

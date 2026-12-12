@@ -286,7 +286,13 @@ function warnOnBranchMismatch(options: ReleaseCliOptions): void {
   }
 }
 
-function checkNpmAuth(options: { dryRun: boolean; provenance: boolean }): void {
+function npmRegistryArgs(registry?: string): string[] {
+  return registry ? ['--registry', registry] : [];
+}
+
+function checkNpmAuth(
+  options: Pick<PublishCliOptions, 'dryRun' | 'provenance' | 'registry'>,
+): void {
   if (options.dryRun) {
     ReleaseLogger.info('Dry-run mode skips npm authentication checks');
     return;
@@ -299,10 +305,14 @@ function checkNpmAuth(options: { dryRun: boolean; provenance: boolean }): void {
     return;
   }
 
-  runCommand(getNpmCommand(), ['whoami'], {
-    cwd: REPO_ROOT,
-    logger: ReleaseLogger,
-  });
+  runCommand(
+    getNpmCommand(),
+    ['whoami', ...npmRegistryArgs(options.registry)],
+    {
+      cwd: REPO_ROOT,
+      logger: ReleaseLogger,
+    },
+  );
 }
 
 function canPublishWithProvenanceInCurrentProcess(): boolean {
@@ -459,7 +469,7 @@ function warnOnAheadBehind(): void {
 
 function ensureVersionNotPublished(
   plan: ReleasePlan,
-  options: Pick<ReleaseCliOptions | PublishCliOptions, 'dryRun'>,
+  options: Pick<PublishCliOptions, 'dryRun' | 'registry'>,
 ): void {
   if (options.dryRun) {
     ReleaseLogger.info(
@@ -470,7 +480,12 @@ function ensureVersionNotPublished(
 
   const publishedVersion = runCommand(
     getNpmCommand(),
-    ['view', `${plan.config.packageName}@${plan.newVersion}`, 'version'],
+    [
+      'view',
+      `${plan.config.packageName}@${plan.newVersion}`,
+      'version',
+      ...npmRegistryArgs(options.registry),
+    ],
     {
       cwd: REPO_ROOT,
       allowFailure: true,
@@ -587,9 +602,7 @@ function publishPackage(
   if (plan.npmTag) {
     args.push('--tag', plan.npmTag);
   }
-  if (options.registry) {
-    args.push('--registry', options.registry);
-  }
+  args.push(...npmRegistryArgs(options.registry));
   if (options.provenance) {
     args.push('--provenance');
   }
