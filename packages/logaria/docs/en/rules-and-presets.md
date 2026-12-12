@@ -113,7 +113,7 @@ What this config does, end to end:
 Config resolves in this order:
 
 1. **`plugins`** registers preset rule templates.
-2. **`extends`** imports plugin-provided configs.
+2. **`extends`** merges named configs in array order. For the same rule, later configs can repeat or replace `main`, `group`, `message`, and `levels`. Omitted fields keep their earlier values.
 3. **`rules`** applies the final override layer.
 
 Preset rule settings support:

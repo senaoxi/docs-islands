@@ -12,7 +12,6 @@ import type {
   LoggerPluginMap,
   LoggerPresetConfig,
   LoggerRuleSetting,
-  LoggerRuleUserConfig,
   LoggerScopeId,
   LoggerVisibilityLevel,
   LogKind,
@@ -51,7 +50,7 @@ const picomatch = rawPicomatch as unknown as (
   pattern: string | readonly string[],
 ) => (value: string) => boolean;
 
-let hasSyncedRuntimeDefinedDefaultLoggerConfig = false;
+let controlledDefault: LoggerConfigRegistryEntry | undefined;
 
 const CONTROLLED_LOGGER_CONFIG_ERROR =
   'logaria is controlled by loggerPlugin.vite({ config }). setLoggerConfig(...) and resetLoggerConfig() cannot be used in this runtime; update the loggerPlugin.vite({ config }) option in your bundler config instead.';
@@ -149,40 +148,25 @@ const readDefaultRuntimeLoggerConfig = (): LoggerConfig | null | undefined => {
   return undefined;
 };
 
-const applyScopedLoggerConfig = (
+const getLoggerConfigEntry = (
   scopeId: LoggerScopeId,
-  config: LoggerConfig,
-): void => {
-  const normalizedScopeId = normalizeLoggerScopeId(scopeId);
+): LoggerConfigRegistryEntry | undefined => {
+  if (scopeId === DEFAULT_LOGGER_SCOPE_ID && isLoggerControlled()) {
+    controlledDefault ??= createLoggerConfigRegistryEntry(
+      readDefaultRuntimeLoggerConfig() ?? DEFAULT_LOGGER_CONFIG,
+    );
+    return controlledDefault;
+  }
 
-  getLoggerConfigRegistry().set(
-    normalizedScopeId,
-    createLoggerConfigRegistryEntry(config),
-  );
-};
-
-const syncRuntimeDefinedDefaultLoggerConfig = (): void => {
   const registry = getLoggerConfigRegistry();
-
-  if (
-    hasSyncedRuntimeDefinedDefaultLoggerConfig &&
-    registry.has(DEFAULT_LOGGER_SCOPE_ID)
-  ) {
-    return;
+  const entry = registry.get(scopeId);
+  if (entry || scopeId !== DEFAULT_LOGGER_SCOPE_ID) {
+    return entry;
   }
 
-  if (registry.has(DEFAULT_LOGGER_SCOPE_ID)) {
-    hasSyncedRuntimeDefinedDefaultLoggerConfig = true;
-    return;
-  }
-
-  const runtimeDefinedDefaultLoggerConfig = readDefaultRuntimeLoggerConfig();
-
-  hasSyncedRuntimeDefinedDefaultLoggerConfig = true;
-  applyScopedLoggerConfig(
-    DEFAULT_LOGGER_SCOPE_ID,
-    runtimeDefinedDefaultLoggerConfig ?? DEFAULT_LOGGER_CONFIG,
-  );
+  const fallback = createLoggerConfigRegistryEntry(DEFAULT_LOGGER_CONFIG);
+  registry.set(scopeId, fallback);
+  return fallback;
 };
 
 export const assertLoggerConfigRegisteredForScope = (
@@ -190,12 +174,7 @@ export const assertLoggerConfigRegisteredForScope = (
 ): LoggerScopeId => {
   const normalizedScopeId = normalizeLoggerScopeId(scopeId);
 
-  if (normalizedScopeId === DEFAULT_LOGGER_SCOPE_ID) {
-    syncRuntimeDefinedDefaultLoggerConfig();
-    return normalizedScopeId;
-  }
-
-  if (getLoggerConfigRegistry().has(normalizedScopeId)) {
+  if (getLoggerConfigEntry(normalizedScopeId)) {
     return normalizedScopeId;
   }
 
@@ -207,17 +186,12 @@ const getCompiledLoggerConfigForScope = (
 ): NormalizedLoggerConfig | null => {
   const normalizedScopeId = normalizeLoggerScopeId(scopeId);
 
-  if (normalizedScopeId === DEFAULT_LOGGER_SCOPE_ID) {
-    syncRuntimeDefinedDefaultLoggerConfig();
-  }
-
-  const registry = getLoggerConfigRegistry();
-
-  if (!registry.has(normalizedScopeId)) {
+  const entry = getLoggerConfigEntry(normalizedScopeId);
+  if (!entry) {
     throw new Error(createMissingScopedLoggerConfigError(normalizedScopeId));
   }
 
-  return registry.get(normalizedScopeId)?.compiledConfig ?? null;
+  return entry.compiledConfig;
 };
 
 const matchesLoggerRule = (
@@ -314,19 +288,7 @@ export const resolveLoggerContext = (
 export function getScopedLoggerConfig(
   scopeId: LoggerScopeId,
 ): LoggerConfig | undefined {
-  const normalizedScopeId = normalizeLoggerScopeId(scopeId);
-
-  if (normalizedScopeId === DEFAULT_LOGGER_SCOPE_ID) {
-    syncRuntimeDefinedDefaultLoggerConfig();
-  }
-
-  const registry = getLoggerConfigRegistry();
-
-  if (registry.has(normalizedScopeId)) {
-    return registry.get(normalizedScopeId)?.config;
-  }
-
-  return undefined;
+  return getLoggerConfigEntry(normalizeLoggerScopeId(scopeId))?.config;
 }
 
 /**
@@ -346,14 +308,14 @@ export function setScopedLoggerConfig(
 ): void {
   const normalizedScopeId = normalizeLoggerScopeId(scopeId);
 
-  if (normalizedScopeId === DEFAULT_LOGGER_SCOPE_ID) {
-    if (isLoggerControlled()) {
-      throw new Error(CONTROLLED_LOGGER_CONFIG_ERROR);
-    }
-    hasSyncedRuntimeDefinedDefaultLoggerConfig = true;
+  if (normalizedScopeId === DEFAULT_LOGGER_SCOPE_ID && isLoggerControlled()) {
+    throw new Error(CONTROLLED_LOGGER_CONFIG_ERROR);
   }
 
-  applyScopedLoggerConfig(normalizedScopeId, config);
+  getLoggerConfigRegistry().set(
+    normalizedScopeId,
+    createLoggerConfigRegistryEntry(config),
+  );
 }
 
 /**
@@ -369,11 +331,8 @@ export function setScopedLoggerConfig(
 export function resetScopedLoggerConfig(scopeId: LoggerScopeId): void {
   const normalizedScopeId = normalizeLoggerScopeId(scopeId);
 
-  if (normalizedScopeId === DEFAULT_LOGGER_SCOPE_ID) {
-    if (isLoggerControlled()) {
-      throw new Error(CONTROLLED_LOGGER_CONFIG_ERROR);
-    }
-    hasSyncedRuntimeDefinedDefaultLoggerConfig = false;
+  if (normalizedScopeId === DEFAULT_LOGGER_SCOPE_ID && isLoggerControlled()) {
+    throw new Error(CONTROLLED_LOGGER_CONFIG_ERROR);
   }
 
   getLoggerConfigRegistry().delete(normalizedScopeId);
@@ -538,35 +497,16 @@ function setMergedRuleEntry(
     return;
   }
 
-  if (entries.has(entry.reference)) {
-    const existEntry = entries.get(entry.reference);
-    const existSetting = (
-      existEntry?.setting === 'off' ? {} : { ...existEntry?.setting }
-    ) as LoggerRuleUserConfig;
-    const newSetting = (entry?.setting ?? {}) as LoggerRuleUserConfig;
-
-    if (entry.reference.includes(PLUGIN_RULE_REFERENCE_SEPARATOR)) {
-      const freezeSettingFields = new Set(['main', 'group']);
-      for (const [key, val] of Object.entries(newSetting)) {
-        if (freezeSettingFields.has(key)) {
-          throw new Error(
-            `The user rule cannot override "${entry.reference}" plugin rule's main and group fields.`,
-          );
-        }
-        existSetting[key as keyof LoggerRuleUserConfig] = val;
-      }
-      if (existEntry) {
-        entries.set(entry.reference, { ...existEntry, setting: existSetting });
-      }
-    } else {
-      entry.setting = {
-        ...existSetting,
-        ...newSetting,
-      };
-    }
-  } else {
+  const previous = entries.get(entry.reference)?.setting;
+  if (!previous || previous === 'off' || !entry.setting) {
     entries.set(entry.reference, entry);
+    return;
   }
+
+  entries.set(entry.reference, {
+    ...entry,
+    setting: { ...previous, ...entry.setting },
+  });
 }
 
 function parsePluginConfigReference(configReference: string): {
@@ -712,6 +652,17 @@ function mergeLoggerRuleEntries<TPlugins extends LoggerPluginMap>(
   for (const entry of userEntries) {
     if (entry.reference.includes(PLUGIN_RULE_REFERENCE_SEPARATOR)) {
       validatePluginRuleReference(plugins, entry.reference);
+      if (
+        mergedEntries.has(entry.reference) &&
+        entry.setting &&
+        entry.setting !== 'off' &&
+        (Object.hasOwn(entry.setting, 'main') ||
+          Object.hasOwn(entry.setting, 'group'))
+      ) {
+        throw new Error(
+          `The user rule cannot override "${entry.reference}" plugin rule's main and group fields.`,
+        );
+      }
     }
 
     setMergedRuleEntry(mergedEntries, entry);

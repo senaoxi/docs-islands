@@ -5,9 +5,10 @@ import {
   resetScopedLoggerConfig,
   resolveLoggerConfig,
   setScopedLoggerConfig,
+  shouldSuppressLog,
 } from 'logaria/core';
 import { formatDebugMessage, formatErrorMessage } from 'logaria/helper';
-import type { LoggerPresetPlugin } from 'logaria/types';
+import type { LoggerConfig, LoggerPresetPlugin } from 'logaria/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const scope = 'fixture-lifecycle';
@@ -24,6 +25,30 @@ const createPreset = () =>
   }) satisfies LoggerPresetPlugin;
 
 describe('preset resolution is independent of input reuse', () => {
+  it('merges named configs in order and locks the resulting scope for user overrides', () => {
+    const target = { main: 'fixture-app', group: 'build' };
+    const preset = {
+      rules: { build: target },
+      configs: {
+        recommended: { rules: { build: { ...target, levels: ['warn'] } } },
+        strict: { rules: { build: { ...target, levels: ['error'] } } },
+      },
+    } satisfies LoggerPresetPlugin;
+    const config = {
+      plugins: { fixture: preset },
+      extends: ['fixture/recommended', 'fixture/strict'],
+    } satisfies LoggerConfig;
+    setScopedLoggerConfig(scope, config);
+    expect(shouldSuppressLog('warn', target, scope)).toBe(true);
+    expect(shouldSuppressLog('error', target, scope)).toBe(false);
+    expect(() =>
+      setScopedLoggerConfig(scope, {
+        ...config,
+        rules: { 'fixture/build': { group: 'other', levels: ['warn'] } },
+      }),
+    ).toThrow('cannot override');
+  });
+
   it('keeps a reusable preset unchanged after a rule override', () => {
     const preset = createPreset();
     const first = resolveLoggerConfig({
