@@ -1,6 +1,7 @@
 /**
  * @vitest-environment node
  */
+import MarkdownIt from 'markdown-it';
 import { describe, expect, it } from 'vitest';
 import { RENDER_STRATEGY_CONSTANTS } from '../../shared/constants/render-strategy';
 import transformComponentTags, { travelImports } from '../transform';
@@ -13,6 +14,54 @@ const attrNames = {
 };
 
 describe('transformComponentTags', () => {
+  it.each([
+    'Sample `<Badge />` and <em>text</em>.',
+    '# See ``<Badge name="Hi" />`` and <br/>',
+    'Paragraph with <i>text</i>\r\nthen `<Badge client:load />`.',
+    'Escaped \\<Badge /> after <b>text</b>.',
+  ])('preserves literal component examples in %s', (source) => {
+    const result = transformComponentTags(
+      source,
+      ['Badge'],
+      '/docs/example.md',
+      attrNames,
+    );
+
+    expect(result.code).toBe(source);
+    expect(result.renderIdToRenderDirectiveMap.size).toBe(0);
+  });
+
+  it('transforms only the live tag beside identical literal examples', () => {
+    const prefix = '> Example `<Badge />` and \\<Badge />\n> then ';
+    const result = transformComponentTags(
+      `${prefix}<Badge />.`,
+      ['Badge'],
+      '/docs/example.md',
+      attrNames,
+    );
+
+    expect(result.code.startsWith(`${prefix}<span`)).toBe(true);
+    expect(result.code).toContain(`${attrNames.renderComponent}="Badge"`);
+    expect(result.renderIdToRenderDirectiveMap.size).toBe(1);
+  });
+
+  it.each(['<Badge />', '[<Badge />](#more)'])(
+    'keeps the inline container for %s intact when Markdown renders',
+    (live) => {
+      const { code } = transformComponentTags(
+        `Sample \`<Badge />\` then ${live}.`,
+        ['Badge'],
+        '/docs/example.md',
+        attrNames,
+      );
+      const html = new MarkdownIt({ html: true }).render(code);
+      expect(html).toContain('<code>&lt;Badge /&gt;</code>');
+      expect(html).toMatch(
+        /<span\s[^>]*__render_component__="Badge"[^>]*><\/span>/,
+      );
+    },
+  );
+
   it('transforms self-closing component tags into render containers', () => {
     const code = `# Title\n\n<HelloWorld />\n`;
     const { code: out, renderIdToRenderDirectiveMap } = transformComponentTags(

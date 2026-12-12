@@ -119,6 +119,35 @@ function createFakeParser({
 }
 
 describe('RenderingFrameworkParserManager', () => {
+  it('leaves commented scripts untouched and parses only the live declaration', async () => {
+    const calls: string[] = [];
+    const manager = new RenderingFrameworkParserManager(getTestLoggerScopeId);
+    const { parser } = createFakeParser({
+      calls,
+      framework: 'react',
+      lang: 'react',
+    });
+    manager.registerParser(parser);
+    const hidden =
+      '<!--\n<script lang="react">import Old from "./Retired"</script>\n-->';
+    const live = '<script lang="react">import Badge from "./Badge"</script>';
+    const transform = (code: string) =>
+      manager.transformMarkdown(
+        code,
+        '/guide/intro.md',
+        createTestModuleResolver(),
+      );
+
+    const commented = await transform(hidden);
+    expect(commented.code).toBe(hidden);
+    expect(calls).toEqual([]);
+    const result = await transform(`${hidden}\n\n${live}\n\n<Badge />`);
+    expect(result.code).toContain(hidden);
+    expect(result.code).not.toContain(live);
+    expect(result.code).toContain('<Badge data-framework="react" />');
+    expect(calls).toEqual(['parse:react', 'transform:react']);
+  });
+
   it('runs registered parsers in order and stores framework-scoped containers for mixed pages', async () => {
     const calls: string[] = [];
     const manager = new RenderingFrameworkParserManager(getTestLoggerScopeId);

@@ -1,5 +1,8 @@
 import { getPathnameByPagePath } from '../shared/path';
-import type { UsedSnippetContainerType } from '../types/component';
+import type {
+  SpaRenderPayload,
+  UsedSnippetContainerType,
+} from '../types/component';
 import type { PageMetafile } from '../types/page';
 
 export interface CompilationContainerType {
@@ -24,6 +27,12 @@ export type FrameworkScopedUsedSnippetContainerMap = Map<
   string,
   Map<string, UsedSnippetContainerType>
 >;
+
+interface SpaRenderPage {
+  outputPath: string;
+  code: string;
+  renderIdToSpaSyncRenderMap: Map<string, SpaRenderPayload>;
+}
 
 export function createEmptyCompilationContainer(): CompilationContainerType {
   return {
@@ -338,28 +347,10 @@ export class RenderController<TBuildMetrics = unknown> {
     )!.set(framework, compilationContainer);
   }
 
-  public getMarkdownModuleIdToSpaSyncRenderMap(framework: string): Map<
-    string,
-    {
-      outputPath: string;
-      code: string;
-      renderIdToSpaSyncRenderMap: Map<
-        string,
-        { ssrHtml?: string; ssrCssBundlePaths?: Set<string> }
-      >;
-    }
-  > {
-    const markdownModuleIdToSpaSyncRenderMap = new Map<
-      string,
-      {
-        outputPath: string;
-        code: string;
-        renderIdToSpaSyncRenderMap: Map<
-          string,
-          { ssrHtml?: string; ssrCssBundlePaths?: Set<string> }
-        >;
-      }
-    >();
+  public getMarkdownModuleIdToSpaSyncRenderMap(
+    framework: string,
+  ): Map<string, SpaRenderPage> {
+    const markdownModuleIdToSpaSyncRenderMap = new Map<string, SpaRenderPage>();
 
     for (const [
       markdownModuleId,
@@ -380,21 +371,26 @@ export class RenderController<TBuildMetrics = unknown> {
         continue;
       }
 
-      const renderIdToSpaSyncRenderMap = new Map<
-        string,
-        { ssrHtml?: string; ssrCssBundlePaths?: Set<string> }
-      >();
+      const renderIdToSpaSyncRenderMap = new Map<string, SpaRenderPayload>();
       const { code, outputPath } = clientChunk;
 
       for (const [renderId, snippet] of usedSnippetContainer.entries()) {
-        const hasSSRContent =
-          (snippet.ssrHtml != null && snippet.ssrHtml.length > 0) ||
-          (snippet.ssrCssBundlePaths != null &&
-            snippet.ssrCssBundlePaths.size > 0);
-        if (
-          snippet.useSpaSyncRender &&
-          hasSSRContent &&
-          snippet.renderDirective !== 'client:only'
+        const sync =
+          snippet.useSpaSyncRender && snippet.renderDirective !== 'client:only';
+        const templateId = snippet.templateId ?? renderId;
+        if (templateId !== renderId) {
+          const payload = renderIdToSpaSyncRenderMap.get(templateId) ?? {};
+          payload.instances ??= [
+            { renderId: templateId, ssrHtml: payload.ssrHtml },
+          ];
+          payload.instances.push({
+            renderId,
+            ssrHtml: sync ? snippet.ssrHtml : undefined,
+          });
+          renderIdToSpaSyncRenderMap.set(templateId, payload);
+        } else if (
+          sync &&
+          (snippet.ssrHtml || snippet.ssrCssBundlePaths?.size)
         ) {
           renderIdToSpaSyncRenderMap.set(renderId, {
             ssrHtml: snippet.ssrHtml,

@@ -22,9 +22,42 @@ import {
 import type { RenderDirective } from '../types/render';
 import { getCoreGroupLogger } from './logger';
 
-const componentTagExtractorMd = new MarkdownIt({ html: true });
+const componentTagExtractorMd = new MarkdownIt({ html: true }).disable(
+  'inline',
+);
 const tagNameRE = /^<\s*([A-Z][\dA-Za-z]*)/;
 const selfClosingRE = /\/\s*>\s*$/;
+
+export const createRenderId = (sourceId: string, index: number): string =>
+  createHash('sha256').update(`${sourceId}_${index}`).digest('hex').slice(0, 8);
+
+componentTagExtractorMd.inline.ruler.before(
+  'html_inline',
+  'island_html',
+  (state, silent) => {
+    if (silent || state.src[state.pos] !== '<') return false;
+    const context = state.env as { html: string; source: string };
+    if (state.src !== context.source) return false;
+    const start = state.pos;
+    state.md.inline.skipToken(state);
+    if (state.src[state.pos - 1] === '>') {
+      context.html =
+        context.html.padEnd(start) + state.src.slice(start, state.pos);
+    }
+    return true;
+  },
+);
+
+function extractInlineHtml(source: string): string {
+  const context = { html: '', source };
+  componentTagExtractorMd.inline.parse(
+    source,
+    componentTagExtractorMd,
+    context,
+    [],
+  );
+  return context.html;
+}
 
 interface PendingReplacement {
   absStart: number;
@@ -195,17 +228,10 @@ export default function transformComponentTags(
   };
 
   for (const token of tokens) {
-    const hasInlineHtml =
-      token.type === 'inline' &&
-      Array.isArray(token.children) &&
-      token.children.some(
-        (child: { type: string }) => child.type === 'html_inline',
-      );
-
     if (
-      (token.type !== 'html_block' && !hasInlineHtml) ||
+      (token.type !== 'html_block' && token.type !== 'inline') ||
       !token.map ||
-      !token.content
+      !token.content.includes('<')
     ) {
       continue;
     }
@@ -220,6 +246,11 @@ export default function transformComponentTags(
     const rawEnd =
       endLine < lineOffsets.length ? lineOffsets[endLine] : code.length;
     const rawSlice = code.slice(rawStart, rawEnd);
+    const html =
+      token.type === 'inline' ? extractInlineHtml(rawSlice) : rawSlice;
+    if (!html) {
+      continue;
+    }
 
     const found: {
       attrs: { name: string; value: string }[];
@@ -253,8 +284,7 @@ export default function transformComponentTags(
         },
       );
 
-      parser.write(rawSlice);
-      parser.end();
+      parser.end(html);
     } catch (error) {
       logger.error(
         `markdown parsing error, error information: ${formatErrorMessage(error)}`,
@@ -297,10 +327,7 @@ export default function transformComponentTags(
       }
 
       const parsed = analyze(item.attrs, item.name);
-      const renderId = createHash('sha256')
-        .update(`${id}_${usedComponentCount++}`)
-        .digest('hex')
-        .slice(0, 8);
+      const renderId = createRenderId(id, usedComponentCount++);
       const renderDirectiveAttributes = [
         `${attrNames.renderId}="${renderId}"`,
         `${attrNames.renderDirective}="${parsed.directive}"`,
@@ -320,10 +347,14 @@ export default function transformComponentTags(
       }
 
       renderIdToRenderDirectiveMap.set(renderId, renderDirectiveAttributes);
+      const attributes = [...renderDirectiveAttributes, ...userElementProps];
       pending.push({
         absEnd,
         absStart,
-        replacement: `<div\n ${[...renderDirectiveAttributes, ...userElementProps].join('\n  ')}\n></div>`,
+        replacement:
+          token.type === 'inline'
+            ? `<span ${attributes.join(' ')}></span>`
+            : `<div\n ${attributes.join('\n  ')}\n></div>`,
       });
     }
 

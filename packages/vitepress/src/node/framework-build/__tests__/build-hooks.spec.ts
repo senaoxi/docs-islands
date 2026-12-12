@@ -1,6 +1,10 @@
 /**
  * @vitest-environment node
  */
+import type {
+  ComponentBundleInfo,
+  UsedSnippetContainerType,
+} from '#dep-types/component';
 import type { PageBuildMetrics } from '#dep-types/page';
 import type { ConfigType } from '#dep-types/utils';
 import {
@@ -8,6 +12,7 @@ import {
   RenderController,
 } from '@docs-islands/core/node/render-controller';
 import { RENDER_STRATEGY_CONSTANTS } from '@docs-islands/core/shared/constants/render-strategy';
+import { load } from 'cheerio';
 import { resetScopedLoggerConfig, setScopedLoggerConfig } from 'logaria/core';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -274,6 +279,85 @@ describe('registerUIFrameworkBuildHooks', () => {
     await expect(
       site.buildEnd!({ outDir: config.outDir } as SiteConfig),
     ).resolves.toBeUndefined();
+  });
+
+  it('renders each occurrence of one template with its own props and stable ID', async () => {
+    const controller = createRenderController();
+    const templateId = '12345678';
+    controller.setUsedSnippetContainer(
+      'react',
+      markdownModuleId,
+      new Map([
+        [
+          templateId,
+          {
+            props: new Map(),
+            renderComponent: 'Demo',
+            renderDirective: 'ssr:only',
+            renderId: templateId,
+            useSpaSyncRender: true,
+          },
+        ],
+      ]),
+    );
+    const site: UserConfig = {};
+    registerUIFrameworkBuildHooks(
+      site,
+      createConfig(),
+      createResolution(),
+      controller,
+      {
+        adapter: createAdapter(),
+        loggerScopeId: TEST_LOGGER_SCOPE_ID,
+        siteDevtoolsEnabled: false,
+      },
+    );
+    mocks.bundleSSR.mockImplementation(
+      (
+        _config: ConfigType,
+        [component]: ComponentBundleInfo[],
+        snippets: Map<string, UsedSnippetContainerType>,
+      ) => {
+        const renderedComponents = new Map<string, string>();
+        for (const renderId of component.pendingRenderIds) {
+          const snippet = snippets.get(renderId)!;
+          snippet.ssrHtml = `<b>${snippet.props.get('value')}</b>`;
+          renderedComponents.set(renderId, snippet.ssrHtml);
+        }
+        return { renderedComponents };
+      },
+    );
+    mocks.bundleBrowser.mockResolvedValue({
+      buildMetrics: { components: [], loader: null, ssrInject: null },
+      cssBundlePaths: [],
+      loaderScript: '',
+      modulePreloads: [],
+    });
+    const values = ['apple', 'pear', 'mango'];
+    const source = values
+      .map(
+        (value) =>
+          `<div __render_id__="${templateId}" __render_directive__="ssr:only" __render_component__="Demo" __spa_sync_render__="true" value="${value}"></div>`,
+      )
+      .join('');
+    const render = async () => {
+      const html = await site.transformHtml!(source, htmlId, {
+        page: 'guide/page.md',
+        siteConfig: {},
+      } as never);
+      const page = load(String(html));
+      expect(
+        page('b')
+          .toArray()
+          .map((element) => page(element).text()),
+      ).toEqual(values);
+      return page('[__render_id__]')
+        .toArray()
+        .map((element) => page(element).attr('__render_id__'));
+    };
+    const ids = await render();
+    expect(new Set(ids).size).toBe(3);
+    await expect(render()).resolves.toEqual(ids);
   });
 
   it('rethrows SSR bundle failures from transformHtml', async () => {

@@ -10,6 +10,7 @@ export interface ComponentBundleInfo {
 
 export interface UsedSnippetContainerType {
   renderId: string;
+  templateId?: string;
   renderDirective: RenderDirective;
   renderComponent: string;
   sourcePath?: string;
@@ -17,4 +18,10 @@ export interface UsedSnippetContainerType {
   props: Map<string, string>;
   ssrHtml?: string;
   ssrCssBundlePaths?: Set<string>;
+}
+
+export interface SpaRenderPayload {
+  ssrHtml?: string;
+  ssrCssBundlePaths?: Set<string>;
+  instances?: Pick<UsedSnippetContainerType, 'renderId' | 'ssrHtml'>[];
 }

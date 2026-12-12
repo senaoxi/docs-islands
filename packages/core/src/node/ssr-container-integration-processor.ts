@@ -9,6 +9,7 @@ import {
   RENDER_STRATEGY_ATTRS,
   RENDER_STRATEGY_CONSTANTS,
 } from '../shared/constants/render-strategy';
+import type { SpaRenderPayload } from '../types/component';
 import { getCoreGroupLogger } from './logger';
 
 type JsonPrimitive = string | number | boolean | null;
@@ -17,17 +18,15 @@ type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 type ExtractedValue = JsonValue;
 export type ExtractedProps = Record<string, ExtractedValue>;
 
-export type SSRContainerIntegrationCallback = (props: ExtractedProps) => {
+export type SSRContainerIntegrationCallback = (
+  props: ExtractedProps,
+) => SpaRenderPayload & {
   clientRuntimeFileName: string;
-  ssrCssBundlePaths?: Set<string>;
-  ssrHtml?: string;
 };
 
-interface TransformationRecord {
+interface TransformationRecord extends SpaRenderPayload {
   clientRuntimeFileName: string;
   path: NodePath<t.CallExpression>;
-  ssrCssBundlePaths?: Set<string>;
-  ssrHtml?: string;
 }
 
 interface ProcessResult {
@@ -138,29 +137,21 @@ class SSRContainerIntegrationProcessor {
       CallExpression: (path: NodePath<t.CallExpression>) => {
         const transformElapsed = createElapsedTimer();
         try {
-          if (!this.isTargetFunctionCall(path.node)) {
+          const props = this.findContainerProps(path.node);
+          if (!props) {
             return;
           }
 
-          const transformation = this.processTargetNode(path);
+          const transformation = this.processTargetNode(path, props);
           if (!transformation) {
             return;
           }
 
-          const {
-            clientRuntimeFileName,
-            path: transformationPath,
-            ssrCssBundlePaths,
-            ssrHtml,
-          } = transformation;
+          const { clientRuntimeFileName, ssrCssBundlePaths } = transformation;
 
           this.transformations.push(transformation);
           if (!extraClientRuntimeFileName) {
             extraClientRuntimeFileName = clientRuntimeFileName;
-          }
-
-          if (ssrHtml) {
-            this.applyTransformation(transformationPath, ssrHtml);
           }
 
           if (ssrCssBundlePaths?.size) {
@@ -186,122 +177,92 @@ class SSRContainerIntegrationProcessor {
     }
   }
 
-  private isTargetFunctionCall(node: t.Node): boolean {
-    if (!t.isCallExpression(node)) {
-      return false;
-    }
-
-    if (!node.arguments || node.arguments.length < 2) {
-      return false;
-    }
-
-    const elementArg = node.arguments[0];
-    const propsArg = node.arguments[1];
-
+  private findContainerProps(
+    node: t.CallExpression,
+  ): t.ObjectExpression | undefined {
+    const [element, props] = node.arguments;
     if (
-      !t.isStringLiteral(elementArg) ||
-      elementArg.value.toLowerCase() !== 'div'
+      !t.isStringLiteral(element) ||
+      !['div', 'span'].includes(element.value.toLowerCase())
     ) {
-      return false;
+      return undefined;
     }
 
-    if (!t.isObjectExpression(propsArg)) {
-      return false;
-    }
-
-    return this.hasTargetIdentifier(propsArg);
-  }
-
-  private hasTargetIdentifier(objectExpression: t.ObjectExpression): boolean {
-    const canonicalRequiredKeys = new Set<string>(RENDER_STRATEGY_ATTRS);
-    const foundCanonicalKeys = new Set<string>();
-    let useClientOnlyDirective = false;
-
-    for (const prop of objectExpression.properties) {
-      if (!t.isObjectProperty(prop)) {
-        continue;
-      }
-
-      const keyName = t.isStringLiteral(prop.key)
-        ? prop.key.value
-        : t.isIdentifier(prop.key)
-          ? prop.key.name
-          : null;
-
-      if (!keyName) {
-        continue;
-      }
-
-      const canonicalKey = keyName.toLowerCase();
-      if (
-        canonicalRequiredKeys.has(canonicalKey) &&
-        !foundCanonicalKeys.has(canonicalKey)
-      ) {
-        if (
-          canonicalKey ===
-            RENDER_STRATEGY_CONSTANTS.renderDirective.toLowerCase() &&
-          t.isStringLiteral(prop.value) &&
-          prop.value.value === 'client:only'
-        ) {
-          useClientOnlyDirective = true;
-        }
-
-        foundCanonicalKeys.add(canonicalKey);
+    const sources = t.isCallExpression(props) ? props.arguments : [props];
+    for (const source of sources) {
+      if (!t.isObjectExpression(source)) continue;
+      const keys = new Set(
+        source.properties
+          .filter((prop) => t.isObjectProperty(prop))
+          .map((prop) => this.extractPropertyKey(prop)),
+      );
+      if (RENDER_STRATEGY_ATTRS.every((name) => keys.has(name))) {
+        return source;
       }
     }
-
-    return (
-      !useClientOnlyDirective &&
-      foundCanonicalKeys.size === canonicalRequiredKeys.size
-    );
+    return undefined;
   }
 
   private processTargetNode(
     path: NodePath<t.CallExpression>,
+    source: t.ObjectExpression,
   ): TransformationRecord | null {
-    const transformElapsed = createElapsedTimer();
-    try {
-      const props = this.extractProps(path.node.arguments[1]);
+    const props = this.extractProps(source);
+    const sync =
+      props[RENDER_STRATEGY_CONSTANTS.renderWithSpaSync.toLowerCase()] ===
+        'true' &&
+      props[RENDER_STRATEGY_CONSTANTS.renderDirective.toLowerCase()] !==
+        'client:only';
+    const loop = path.findParent(
+      (parent) =>
+        parent.isFunction() &&
+        parent.parentPath.isCallExpression() &&
+        parent.key === 1,
+    );
+    if (!sync && !loop) return null;
 
-      if (
-        props[RENDER_STRATEGY_CONSTANTS.renderWithSpaSync.toLowerCase()] !==
-        'true'
-      ) {
-        return null;
-      }
-
-      const injectedContent = this.callback(props);
-
-      if (typeof injectedContent.ssrHtml !== 'string') {
-        this.Logger.error(
-          'Failed to inject pre-rendered content, callback return value is not a string.',
-        );
-        return null;
-      }
-
-      return {
-        clientRuntimeFileName: injectedContent.clientRuntimeFileName,
-        path,
-        ssrCssBundlePaths: injectedContent.ssrCssBundlePaths,
-        ssrHtml: injectedContent.ssrHtml,
-      };
-    } catch (error) {
-      this.Logger.error(
-        `Failed to inject pre-rendered content, catch error: ${formatErrorMessage(
-          error,
-        )}`,
-        transformElapsed(),
+    const payload = this.callback(props);
+    if (payload.instances) {
+      const render = loop?.findParent(
+        (parent) =>
+          parent.isFunction() && !parent.parentPath.isCallExpression(),
       );
+      if (!render) return null;
+      const entries = render.scope.generateUidIdentifier('islands');
+      const instances = payload.instances.map(({ renderId, ssrHtml }) => ({
+        [RENDER_STRATEGY_CONSTANTS.renderId.toLowerCase()]: renderId,
+        ...(sync && ssrHtml !== undefined ? { innerHTML: ssrHtml } : {}),
+      }));
+      render.scope.push({
+        id: entries,
+        init: t.valueToNode(instances),
+        kind: 'const',
+      });
+      const index = render.scope.generateUidIdentifier('islandIndex');
+      render.scope.push({ id: index, init: t.numericLiteral(0), kind: 'let' });
+      this.applyTransformation(
+        path.node,
+        t.spreadElement(
+          t.memberExpression(entries, t.updateExpression('++', index), true),
+        ),
+      );
+    } else if (!sync || typeof payload.ssrHtml !== 'string') {
       return null;
+    } else if (payload.ssrHtml) {
+      this.applyTransformation(
+        path.node,
+        t.objectProperty(
+          t.identifier('innerHTML'),
+          t.stringLiteral(payload.ssrHtml),
+        ),
+      );
     }
+
+    return { ...payload, path };
   }
 
-  private extractProps(propsNode: t.Node): ExtractedProps {
+  private extractProps(propsNode: t.ObjectExpression): ExtractedProps {
     const props: ExtractedProps = {};
-
-    if (!t.isObjectExpression(propsNode)) {
-      return props;
-    }
 
     for (const prop of propsNode.properties) {
       if (!t.isObjectProperty(prop)) {
@@ -387,29 +348,16 @@ class SSRContainerIntegrationProcessor {
   }
 
   private applyTransformation(
-    path: NodePath<t.CallExpression>,
-    ssrHtml: string,
+    call: t.CallExpression,
+    entry: t.ObjectProperty | t.SpreadElement,
   ): void {
-    const callExpression = path.node;
-    const propsArg = callExpression.arguments[1];
-
-    if (t.isObjectExpression(propsArg)) {
-      propsArg.properties.push(
-        t.objectProperty(t.identifier('innerHTML'), t.stringLiteral(ssrHtml)),
-      );
-      callExpression.arguments[2] = t.nullLiteral();
-      return;
+    const props = call.arguments[1];
+    if (t.isObjectExpression(props)) {
+      props.properties.push(entry);
+    } else if (t.isCallExpression(props)) {
+      call.arguments[1] = t.objectExpression([t.spreadElement(props), entry]);
     }
-
-    const newProps = t.objectExpression([
-      ...(t.isNullLiteral(propsArg)
-        ? []
-        : [t.spreadElement(propsArg as t.Expression)]),
-      t.objectProperty(t.identifier('innerHTML'), t.stringLiteral(ssrHtml)),
-    ]);
-
-    callExpression.arguments[1] = newProps;
-    callExpression.arguments[2] = t.nullLiteral();
+    call.arguments[2] = t.nullLiteral();
   }
 
   private applyCssInjectionTransformation(

@@ -195,9 +195,9 @@ describe('ReactSSRIntegrationProcessor', () => {
   });
 
   describe('filter conditions', () => {
-    it('should skip non-div elements', () => {
+    it('should skip elements outside the block and inline island containers', () => {
       const sourceCode = `
-        _createVNode("span", {
+        _createVNode("section", {
           "__render_id__": "12345678",
           "__render_component__": "TestComponent",
           "__render_directive__": "client:load",

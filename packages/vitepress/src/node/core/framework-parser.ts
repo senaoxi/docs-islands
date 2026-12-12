@@ -5,6 +5,7 @@ import {
   createEmptyCompilationContainer,
   type RenderController,
 } from '@docs-islands/core/node/render-controller';
+import { Parser } from 'htmlparser2';
 import { createElapsedTimer, formatErrorMessage } from 'logaria/helper';
 import MagicString, { type SourceMap } from 'magic-string';
 import MarkdownIt from 'markdown-it';
@@ -17,8 +18,6 @@ import type {
   RenderingViteModuleResolver,
 } from './module-resolution';
 const scriptTagExtractorMd = new MarkdownIt({ html: true });
-const scriptBlockRE =
-  /[\t ]*<script\b(?<attrs>[^>]*)>(?<content>.*?)<\/script\s*>/is;
 
 export interface RenderingFrameworkScriptMatch {
   attrs: string;
@@ -76,26 +75,6 @@ export interface RenderingFrameworkParser {
 interface RenderingFrameworkParserState {
   parser: RenderingFrameworkParser;
   pendingResolver?: (value: CompilationContainerType) => void;
-}
-
-const htmlAttrRE =
-  /(?:^|\s)(?<name>[:A-Z_a-z][\w.:-]*)(?:\s*=\s*(?:"(?<doubleQuoted>[^"]*)"|'(?<singleQuoted>[^']*)'|(?<unquoted>[^\s"'<=>`]+)))?/g;
-
-function getHtmlAttributeValue(attrs: string, name: string): string | null {
-  for (const match of attrs.matchAll(htmlAttrRE)) {
-    if (match.groups?.name !== name) {
-      continue;
-    }
-
-    return (
-      match.groups.doubleQuoted ??
-      match.groups.singleQuoted ??
-      match.groups.unquoted ??
-      ''
-    );
-  }
-
-  return null;
 }
 
 function cleanScriptByMatches(
@@ -402,37 +381,46 @@ export class RenderingFrameworkParserManager {
       const rawEnd =
         endLine < lineOffsets.length ? lineOffsets[endLine] : code.length;
       const rawSlice = code.slice(rawStart, rawEnd);
-      const scriptBlockMatcher = new RegExp(`${scriptBlockRE.source}`, 'gis');
-
-      for (const blockMatch of rawSlice.matchAll(scriptBlockMatcher)) {
-        const groups = blockMatch.groups;
-
-        if (!groups) {
-          continue;
-        }
-
-        const scriptLang = getHtmlAttributeValue(groups.attrs, 'lang');
-        const parser = parsers.find((item) => item.lang === scriptLang);
-
-        if (!parser) {
-          continue;
-        }
-
-        const startIndex = rawStart + blockMatch.index;
-        const endIndex = startIndex + blockMatch[0].length;
-        const currentMatches =
-          scriptMatchesByFramework.get(parser.framework) || [];
-
-        currentMatches.push({
-          attrs: groups.attrs,
-          content: groups.content,
-          endIndex,
-          framework: parser.framework,
-          lang: parser.lang,
-          startIndex,
-        });
-        scriptMatchesByFramework.set(parser.framework, currentMatches);
-      }
+      let opening:
+        | {
+            start: number;
+            contentStart: number;
+            parser: RenderingFrameworkParser;
+          }
+        | undefined;
+      const html = new Parser(
+        {
+          onopentag(name, attrs) {
+            if (name !== 'script') return;
+            const parser = parsers.find((item) => item.lang === attrs.lang);
+            if (parser) {
+              opening = {
+                start: html.startIndex,
+                contentStart: html.endIndex + 1,
+                parser,
+              };
+            }
+          },
+          onclosetag(name, implied) {
+            if (name !== 'script' || implied || !opening) return;
+            const { start, contentStart, parser } = opening;
+            opening = undefined;
+            const matches =
+              scriptMatchesByFramework.get(parser.framework) ?? [];
+            matches.push({
+              attrs: rawSlice.slice(start + '<script'.length, contentStart - 1),
+              content: rawSlice.slice(contentStart, html.startIndex),
+              endIndex: rawStart + html.endIndex + 1,
+              framework: parser.framework,
+              lang: parser.lang,
+              startIndex: rawStart + start,
+            });
+            scriptMatchesByFramework.set(parser.framework, matches);
+          },
+        },
+        { lowerCaseAttributeNames: false },
+      );
+      html.end(rawSlice);
     }
 
     return scriptMatchesByFramework;

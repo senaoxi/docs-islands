@@ -22,6 +22,7 @@ import {
   type ExtractedProps,
   transformSSRContainerIntegrationCode,
 } from '@docs-islands/core/node/ssr-container-integration-processor';
+import { createRenderId } from '@docs-islands/core/node/transform';
 import {
   ALLOWED_RENDER_DIRECTIVES,
   RENDER_STRATEGY_ATTRS,
@@ -163,13 +164,10 @@ const writeSpaSyncRenderedPageClientChunks = ({
             typeof renderId === 'string' &&
             renderIdToSpaSyncRenderMap.has(renderId)
           ) {
-            const { ssrHtml, ssrCssBundlePaths } =
-              renderIdToSpaSyncRenderMap.get(renderId)!;
             return {
               clientRuntimeFileName,
               loggerScopeId,
-              ssrCssBundlePaths,
-              ssrHtml,
+              ...renderIdToSpaSyncRenderMap.get(renderId),
             };
           }
           return {
@@ -238,11 +236,14 @@ const collectPageComponentBundles = ({
   // Multiple islands on the same page can share one loader entry, so dedupe at the page boundary.
   const clientComponentsToBundle = new Map<string, ComponentBundleInfo>();
   const ssrComponentsToBundle = new Map<string, ComponentBundleInfo>();
-  const usedSnippetContainer =
+  const templates =
     renderController.getUsedSnippetContainerByMarkdownModuleId(
       framework,
       resolvedId,
     ) || new Map<string, UsedSnippetContainerType>();
+  const usedSnippetContainer = new Map<string, UsedSnippetContainerType>();
+  const occurrences = new Map<string, number>();
+  const idAttribute = RENDER_STRATEGY_CONSTANTS.renderId.toLowerCase();
 
   renderController.setUsedSnippetContainer(
     framework,
@@ -252,7 +253,7 @@ const collectPageComponentBundles = ({
 
   for (const el of elementsToRender.toArray()) {
     const $el = $(el);
-    const renderId = $el.attr(RENDER_STRATEGY_CONSTANTS.renderId.toLowerCase());
+    const templateId = $el.attr(idAttribute);
     const componentName = $el.attr(
       RENDER_STRATEGY_CONSTANTS.renderComponent.toLowerCase(),
     );
@@ -262,7 +263,7 @@ const collectPageComponentBundles = ({
 
     if (
       !componentName ||
-      !renderId ||
+      !templateId ||
       !ALLOWED_RENDER_DIRECTIVES.includes(renderDirective)
     ) {
       continue;
@@ -275,6 +276,25 @@ const collectPageComponentBundles = ({
         collectElapsed(),
       );
       continue;
+    }
+
+    const occurrence = occurrences.get(templateId) ?? 0;
+    occurrences.set(templateId, occurrence + 1);
+    const renderId =
+      occurrence === 0 ? templateId : createRenderId(templateId, occurrence);
+    if (renderId !== templateId) {
+      $el.attr(idAttribute, renderId);
+    }
+    const template = templates.get(templateId);
+    if (template) {
+      usedSnippetContainer.set(renderId, {
+        renderComponent: componentName,
+        renderDirective,
+        renderId,
+        templateId,
+        props: new Map(),
+        useSpaSyncRender: template.useSpaSyncRender,
+      });
     }
 
     if (renderDirective !== 'client:only') {
