@@ -629,6 +629,7 @@ export class DocsComponentManager<TComponent, TBuildMetrics = unknown> {
       return false;
     }
     if (!componentInfo) {
+      synchronizePageCssBundles([]);
       this.emitEvent('info', 'page component load skipped', {
         pageId,
         reason: 'page metafile not found',
@@ -644,18 +645,12 @@ export class DocsComponentManager<TComponent, TBuildMetrics = unknown> {
 
     const loadElapsed = createElapsedTimer();
     try {
-      if (cssBundlePaths?.length > 0) {
-        const syncResult = synchronizePageCssBundles(cssBundlePaths);
-        if (
-          syncResult.addedCssBundles > 0 ||
-          syncResult.removedCssBundles > 0
-        ) {
-          this.emitEvent('info', 'page css bundles synchronized', {
-            addedCssBundles: syncResult.addedCssBundles,
-            pageId,
-            removedCssBundles: syncResult.removedCssBundles,
-          });
-        }
+      const syncResult = synchronizePageCssBundles(cssBundlePaths);
+      if (syncResult.addedCssBundles > 0 || syncResult.removedCssBundles > 0) {
+        this.emitEvent('info', 'page css bundles synchronized', {
+          ...syncResult,
+          pageId,
+        });
       }
 
       if (!loaderScript) {

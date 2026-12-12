@@ -28,9 +28,13 @@ export type FrameworkScopedUsedSnippetContainerMap = Map<
   Map<string, UsedSnippetContainerType>
 >;
 
-interface SpaRenderPage {
+interface ClientPageChunk {
   outputPath: string;
   code: string;
+  isImported?: boolean;
+}
+
+interface SpaRenderPage extends ClientPageChunk {
   renderIdToSpaSyncRenderMap: Map<string, SpaRenderPayload>;
 }
 
@@ -58,7 +62,7 @@ export class RenderController<TBuildMetrics = unknown> {
   >();
   readonly #facadeModuleIdToClientChunkMap = new Map<
     string,
-    Map<string, { outputPath: string; code: string }>
+    Map<string, ClientPageChunk>
   >();
   readonly #markdownModuleIdToPendingResolvedCompilationContainerMap = new Map<
     string,
@@ -104,7 +108,7 @@ export class RenderController<TBuildMetrics = unknown> {
   private getClientChunkMapByFacadeModuleId(
     facadeModuleId: string,
     createIfMissing = false,
-  ): Map<string, { outputPath: string; code: string }> | undefined {
+  ): Map<string, ClientPageChunk> | undefined {
     let frameworkMap = this.#facadeModuleIdToClientChunkMap.get(facadeModuleId);
 
     if (!frameworkMap && createIfMissing) {
@@ -183,7 +187,7 @@ export class RenderController<TBuildMetrics = unknown> {
   public setClientChunkByFacadeModuleId(
     framework: string,
     facadeModuleId: string,
-    clientChunk: { outputPath: string; code: string },
+    clientChunk: ClientPageChunk,
   ): void {
     this.getClientChunkMapByFacadeModuleId(facadeModuleId, true)!.set(
       framework,
@@ -194,7 +198,7 @@ export class RenderController<TBuildMetrics = unknown> {
   public getClientChunkByFacadeModuleId(
     framework: string,
     facadeModuleId: string,
-  ): { outputPath: string; code: string } | undefined {
+  ): ClientPageChunk | undefined {
     return this.getClientChunkMapByFacadeModuleId(facadeModuleId)?.get(
       framework,
     );
@@ -372,7 +376,6 @@ export class RenderController<TBuildMetrics = unknown> {
       }
 
       const renderIdToSpaSyncRenderMap = new Map<string, SpaRenderPayload>();
-      const { code, outputPath } = clientChunk;
 
       for (const [renderId, snippet] of usedSnippetContainer.entries()) {
         const sync =
@@ -401,8 +404,7 @@ export class RenderController<TBuildMetrics = unknown> {
 
       if (renderIdToSpaSyncRenderMap.size > 0) {
         markdownModuleIdToSpaSyncRenderMap.set(markdownModuleId, {
-          outputPath,
-          code,
+          ...clientChunk,
           renderIdToSpaSyncRenderMap,
         });
       }

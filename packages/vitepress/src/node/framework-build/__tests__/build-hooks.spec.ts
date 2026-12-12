@@ -374,4 +374,128 @@ describe('registerUIFrameworkBuildHooks', () => {
       'browser exploded',
     );
   });
+
+  it.for([false, true])(
+    'versions SPA chunks and their VitePress references with metaChunk=%s',
+    async (metaChunk, { onTestFinished }) => {
+      const build = async (ssrHtml: string, isImported = false) => {
+        const config = createConfig();
+        const outDir = fs.mkdtempSync(join(tmpdir(), 'islands-page-chunk-'));
+        onTestFinished(() =>
+          fs.rmSync(outDir, { recursive: true, force: true }),
+        );
+        config.outDir = outDir;
+        config.assetsDir = 'static';
+        config.wrapBaseUrl = (path) => join('/docs/', path);
+        const site: UserConfig = {};
+        const controller = new RenderController<PageBuildMetrics>();
+        registerUIFrameworkBuildHooks(
+          site,
+          config,
+          createResolution(),
+          controller,
+          {
+            adapter: createAdapter(),
+            loggerScopeId: TEST_LOGGER_SCOPE_ID,
+            siteDevtoolsEnabled: false,
+          },
+        );
+        const outputPath = 'static/Guide_Page.md.original.js';
+        const code = `createVNode("div", {
+          __render_id__: "demo", __render_component__: "Demo",
+          __render_directive__: "ssr:only", __spa_sync_render__: "true"
+        });`;
+        controller.setClientChunkByFacadeModuleId('react', markdownModuleId, {
+          outputPath,
+          code,
+          isImported,
+        });
+        controller.setUsedSnippetContainer(
+          'react',
+          markdownModuleId,
+          new Map([
+            [
+              'demo',
+              {
+                props: new Map(),
+                renderComponent: 'Demo',
+                renderDirective: 'ssr:only',
+                renderId: 'demo',
+                ssrHtml,
+                useSpaSyncRender: true,
+              },
+            ],
+          ]),
+        );
+        controller.setPageMetafile('guide/page.md', {
+          cssBundlePaths: [],
+          loaderScript: '/docs/static/loader.js',
+          modulePreloads: [],
+          ssrInjectScript: '',
+        });
+        const hashes = JSON.stringify({
+          'guide_page.md': 'original',
+          'index.md': 'unchanged',
+        });
+        const metadata = `window.__VP_HASH_MAP__=JSON.parse(${JSON.stringify(hashes)});window.__VP_SITE_DATA__={};`;
+        const metadataPath = 'static/chunks/metadata.01234567.js';
+        const leanPath = 'static/Guide_Page.md.original.lean.js';
+        const htmlPath = join(outDir, 'index.html');
+        const hashMapPath = join(outDir, 'hashmap.json');
+        fs.mkdirSync(join(outDir, 'static/chunks'), { recursive: true });
+        fs.writeFileSync(hashMapPath, hashes);
+        fs.writeFileSync(join(outDir, outputPath), code);
+        fs.writeFileSync(join(outDir, leanPath), 'lean');
+        if (metaChunk) fs.writeFileSync(join(outDir, metadataPath), metadata);
+        const scriptTag = metaChunk
+          ? `<script type="module" src="/docs/${metadataPath}"></script>`
+          : `<script nonce="abc">${metadata}</script>`;
+        const html = `<!DOCTYPE html><html><head>
+          <link rel="prefetch" href="/docs/${leanPath}">${scriptTag}
+          </head><body><pre>/docs/${leanPath}</pre></body></html>`;
+        const siteConfig = { outDir, metaChunk } as SiteConfig;
+        await site.transformHtml!(html, htmlPath, {
+          page: 'index.md',
+          siteConfig,
+        } as never);
+        fs.writeFileSync(htmlPath, html);
+        await site.buildEnd!(siteConfig);
+
+        const updatedHtml = fs.readFileSync(htmlPath, 'utf8');
+        const updatedHashes = JSON.parse(fs.readFileSync(hashMapPath, 'utf8'));
+        const hash = updatedHashes['guide_page.md'];
+        expect(hash).not.toBe('original');
+        expect(updatedHashes['index.md']).toBe('unchanged');
+        const chunk = `static/Guide_Page.md.${hash}`;
+        const pageCode = fs.readFileSync(join(outDir, `${chunk}.js`), 'utf8');
+        expect(pageCode).toContain(ssrHtml);
+        const source = join(outDir, outputPath);
+        const imported = fs.existsSync(source)
+          ? fs.readFileSync(source, 'utf8')
+          : null;
+        expect(imported).toBe(isImported ? pageCode : null);
+        expect(fs.readFileSync(join(outDir, `${chunk}.lean.js`), 'utf8')).toBe(
+          'lean',
+        );
+        expect(updatedHtml).toContain(`href="/docs/${chunk}.lean.js"`);
+        expect(updatedHtml).toContain(`<pre>/docs/${leanPath}</pre>`);
+        const scriptPath =
+          /src="\/docs\/(static\/chunks\/metadata\.[^"]+\.js)"/.exec(
+            updatedHtml,
+          )?.[1];
+        expect(Boolean(scriptPath)).toBe(metaChunk);
+        expect(scriptPath).not.toBe(metadataPath);
+        const script = scriptPath
+          ? fs.readFileSync(join(outDir, scriptPath), 'utf8')
+          : updatedHtml;
+        expect(script).toContain(
+          `window.__VP_HASH_MAP__=JSON.parse(${JSON.stringify(JSON.stringify(updatedHashes))})`,
+        );
+        return hash;
+      };
+      const initial = await build('Alpha');
+      await expect(build('Bravo')).resolves.not.toBe(initial);
+      await expect(build('Alpha', true)).resolves.toBe(initial);
+    },
+  );
 });

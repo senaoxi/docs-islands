@@ -65,7 +65,7 @@ Hero 在 1152 px 桌面网格中给介绍与图示分配 0.9:1.1 的列宽比例
 
 终端 slot 位于 Hero 内，与介绍并排。超过 1100 CSS 像素时，左侧文案保留 490 px 列宽，右侧演示向视口边缘展开。终端使用 Hero 的介绍，不再重复显示演示标题，代码区高度随视口高度调整。1100 px 及以下，演示在单列中文案之后显示；700 px 及以下保留已有手机轨道、内部间距及代码区高度。两种语言共用此布局。移除终端下方的进度句子与说明段落；工具栏仍标明辅助 vi 模拟，Playground 是静态文字，没有按钮、链接、剪贴板操作或复制反馈。
 
-双语首页已有 `<script lang="react">` 中保留 `IntegrationWalkthrough` 导入，并经 Vue 落地页 `walkthrough` slot 使用 `spa:sync-render client:load` 渲染。`client:load` 在 loader 与框架就绪后调度立即 hydration；显式启用的 `spa:sync-render` 让预渲染内容及 CSS 随生产环境 SPA 导航同步落地。终端的修改前后 Markdown 缓冲区都保留这两个指令，并在该元素上添加 `pet="sunset"`。`pet` 是本地演示组件的普通字符串属性，不是 Docs Islands 配置 API。`IntegrationWalkthrough` 导入预备好的 `IslandPrototype` React 子组件，仅在模拟保存后显示。这使用 adapter 已支持的导入式注册和字符串属性传输，不需要 Markdown 内嵌 React children 或 React portal；当前生产运行时将 `react-dom` 外部化到 client root API，其中未提供 `createPortal`。`IslandPrototype` 通过 CSS 显示原始 Sunset v2 图集：八列、十一行，每格 192 × 208 像素。完整序列使用第 4 行的五个跳跃帧、第 1 行的八个向右奔跑帧、第 2 行的八个原生向左奔跑帧，以及第 8 行的六个思考帧。Vite 按各自部署 base 解析同目录 `sunset.webp` 地址。页面使用未修改的 Sunset 图集；不发布宠物元数据或参考截图。已认可的主标和 favicon 继续独立负责。
+双语首页已有 `<script lang="react">` 中保留 `IntegrationWalkthrough` 导入，并经 Vue 落地页 `walkthrough` slot 使用 `spa:sync-render client:load` 渲染。`client:load` 在 loader 与框架就绪后调度立即 hydration；显式启用的 `spa:sync-render` 让预渲染内容及 CSS 随生产环境 SPA 导航同步落地。终端的修改前后 Markdown 缓冲区都保留这两个指令，并在该元素上添加 `pet="sunset"`。`pet` 是本地演示组件的普通字符串属性，不是 Docs Islands 配置 API。`IntegrationWalkthrough` 导入预备好的 `IslandPrototype` React 子组件，仅在模拟保存后显示。这使用 adapter 已支持的导入式注册和字符串属性传输，不需要 Markdown 内嵌 React children 或 React portal。生产环境的 React 适配器同时提供 `react-dom` 的公开方法（包括 `createPortal`）与 `react-dom/client` 的根节点 API。`IslandPrototype` 通过 CSS 显示原始 Sunset v2 图集：八列、十一行，每格 192 × 208 像素。完整序列使用第 4 行的五个跳跃帧、第 1 行的八个向右奔跑帧、第 2 行的八个原生向左奔跑帧，以及第 8 行的六个思考帧。Vite 按各自部署 base 解析同目录 `sunset.webp` 地址。页面使用未修改的 Sunset 图集；不发布宠物元数据或参考截图。已认可的主标和 favicon 继续独立负责。
 
 原型与 CSS 模块已经存在于配置好的站点中。终端编辑本页 `en/index.md` 或 `zh/index.md` 启用预备组件，回放捕获的开发服务日志，再将已有模块的 `--run-direction` 从 `right` 改为 `left`。尺寸与配色均保持不变。该自定义属性由本演示预备的运动控制器读取，不是浏览器或 Docs Islands 的方向 API。工具栏标明 vi 编辑模拟与实测日志回放；生产页面不写文件或运行开发服务器。可见图形的宿主只在模拟 Markdown 保存后出现。CSS 模块保存最终方向；HMR 日志行到达时，展示层的初始方向选择器不再匹配。运行中的控制器读取计算后 CSS，记录一次返程请求，在短暂减速并完成当前完整步伐后沿原路线跑回。实际 CSS HMR 须单独测试。当前开发运行时在 Markdown HMR 替换已有 React 入口时可能重复创建 React root，随后的 CSS 编辑可能重置子树。捕获日志的开发会话在 Markdown 接入后、修改 CSS 前刷新预览；这一浏览器动作不是服务端日志行。CSS HMR 连续性限定于这次干净加载，不宣称不刷新即可热替换 Markdown React 入口。本次变更不修复或扩大产品运行时。
 
@@ -162,7 +162,7 @@ Adapter contract 与基于数组的编排提供了扩展点，但不能据此认
 
 [集成插件](../../../packages/vitepress/src/node/core/integration-plugin.ts) 在 VitePress 解析完 CLI 参数和继承设置后更新共享站点配置。构建钩子按配置的后缀和 base 将改写后的 Markdown 名称转换为公开 URL。[解析器](../../../packages/vitepress/src/node/core/module-resolution.ts) 只移除一次 base。页面元数据的公开地址使用 URL 编码，磁盘路径使用解码后的名称。只有经过 `transformHtml` 的 HTML 文件才会注入清单，其中包括不含孤岛的 Markdown 页面。这样从 `public/` 复制的独立文件不会被改写。HTML 转换钩子没有返回值时保留输入。原有的 `buildEnd` 在资源写完后执行，可以使构建失败。
 
-编译产物和挂载实例的生命周期不同。模板重复出现时，每个实例都有独立的渲染 ID、属性和 React ID 前缀。[页面运行时](../../../packages/core/src/client/docs-render-strategy.ts) 持有可见性观察器和已挂载的根。内容更新时，它比较实际容器，并丢弃已失效页面的异步结果。
+编译产物和挂载实例的生命周期不同。模板重复出现时，每个实例都有独立的渲染 ID、属性和 React ID 前缀。[页面运行时](../../../packages/core/src/client/docs-render-strategy.ts) 持有可见性观察器和已挂载的根。内容更新时，它比较实际容器，并丢弃已失效页面的异步结果。模块缓存可能比样式链接保留得更久，所以每次 SPA 导入页面时都要等待按顺序加载的样式。[页面脚本引用](../../../packages/vitepress/src/node/framework-build/page-chunks.ts) 必须反映最终注入的 HTML 和 CSS，不能只取原始 Markdown 的哈希。[构建钩子测试](../../../packages/vitepress/src/node/framework-build/__tests__/build-hooks.spec.ts) 同时覆盖 VitePress 内联和外置元数据。
 
 ## Logaria 边界
 

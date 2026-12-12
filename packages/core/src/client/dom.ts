@@ -134,61 +134,49 @@ export const synchronizePageCssBundles = (
   cssBundlePaths: readonly string[],
   root: Document = document,
 ): SynchronizePageCssBundlesResult => {
-  const existingCssMap = new Map<string, Element>();
-  const cssToRemove = new Set<Element>();
-  const requiredCssSet = new Set(cssBundlePaths);
+  const existingCssMap = new Map<string, HTMLLinkElement>();
+  const requiredCssSet = new Set(cssBundlePaths.filter(Boolean));
+  let removedCssBundles = 0;
 
-  for (const link of root.querySelectorAll('link[data-vrite-css-bundle]')) {
+  for (const link of root.querySelectorAll<HTMLLinkElement>(
+    'link[data-vrite-css-bundle]',
+  )) {
     const href = link.getAttribute('href');
-    if (!href) {
+    if (!href || !requiredCssSet.has(href) || existingCssMap.has(href)) {
+      link.remove();
+      removedCssBundles += 1;
       continue;
     }
 
     existingCssMap.set(href, link);
-    if (!requiredCssSet.has(href)) {
-      cssToRemove.add(link);
-    }
-  }
-
-  for (const link of cssToRemove) {
-    link.remove();
   }
 
   let addedCssBundles = 0;
-  for (let i = 0; i < cssBundlePaths.length; i += 1) {
-    const src = cssBundlePaths[i];
-    if (!src || existingCssMap.has(src)) {
-      continue;
+  let next: HTMLLinkElement | null = null;
+  const required = [...requiredCssSet];
+  for (let index = required.length - 1; index >= 0; index -= 1) {
+    const src = required[index];
+    let link = existingCssMap.get(src);
+    if (!link) {
+      link = root.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = src;
+      link.dataset.vriteCssBundle = src;
+      link.crossOrigin = 'anonymous';
+      addedCssBundles += 1;
     }
 
-    const link = root.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = src;
-    link.dataset.vriteCssBundle = src;
-    link.crossOrigin = 'anonymous';
-
-    let insertPosition: Element | null = null;
-    for (let j = i + 1; j < cssBundlePaths.length; j += 1) {
-      const nextExisting = existingCssMap.get(cssBundlePaths[j] || '');
-      if (nextExisting) {
-        insertPosition = nextExisting;
-        break;
-      }
+    if (
+      link.parentNode !== root.head ||
+      (next &&
+        link.compareDocumentPosition(next) & link.DOCUMENT_POSITION_PRECEDING)
+    ) {
+      root.head.insertBefore(link, next);
     }
-
-    if (insertPosition) {
-      root.head.insertBefore(link, insertPosition);
-    } else {
-      root.head.append(link);
-    }
-
-    addedCssBundles += 1;
+    next = link;
   }
 
-  return {
-    addedCssBundles,
-    removedCssBundles: cssToRemove.size,
-  };
+  return { addedCssBundles, removedCssBundles };
 };
 
 export const replaceSsrCssResources = (

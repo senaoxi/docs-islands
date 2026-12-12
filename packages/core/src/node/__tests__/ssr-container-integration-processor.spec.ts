@@ -140,8 +140,10 @@ describe('SSRContainerIntegrationProcessor', () => {
     },
   );
 
-  it('injects CSS loading runtime when SSR css bundles are returned', () => {
-    const sourceCode = `
+  it.each(['<div>SSR</div>', ''])(
+    'injects CSS loading runtime for SSR content %j',
+    (ssrHtml) => {
+      const sourceCode = `
       import { createVNode as _createVNode } from "vue";
       const _component_TestComponent = () => _createVNode("div", {
         "__render_id__": "12345678",
@@ -151,18 +153,19 @@ describe('SSRContainerIntegrationProcessor', () => {
       });
     `;
 
-    const result = transformSSRContainerIntegrationCode(sourceCode, () => ({
-      clientRuntimeFileName: 'runtime.12345678.js',
-      ssrCssBundlePaths: new Set(['/assets/test.css']),
-      ssrHtml: '<div>SSR</div>',
-    }));
+      const result = transformSSRContainerIntegrationCode(sourceCode, () => ({
+        clientRuntimeFileName: 'runtime.12345678.js',
+        ssrCssBundlePaths: new Set(['/assets/test.css']),
+        ssrHtml,
+      }));
 
-    expect(result.transformCount).toBe(1);
-    expect(result.code).toContain(
-      'import { __CSS_LOADING_RUNTIME__ } from "./chunks/runtime.12345678.js";',
-    );
-    expect(result.code).toContain(
-      'await __CSS_LOADING_RUNTIME__(["/assets/test.css"]);',
-    );
-  });
+      expect(result.transformCount).toBe(1);
+      expect(result.code).toContain(
+        'import { __CSS_LOADING_RUNTIME__ } from "./chunks/runtime.12345678.js";',
+      );
+      expect(result.code).toContain(
+        'await __CSS_LOADING_RUNTIME__(["/assets/test.css"]);',
+      );
+    },
+  );
 });

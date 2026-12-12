@@ -24,6 +24,8 @@
 
 请在调用 `apply` **之前**配置 VitePress 钩子。`transformHtml` 不返回内容时会保留输入的 HTML。集成写完孤岛资源和页面元数据之后，才会调用你的 `buildEnd`。钩子抛出错误或返回被拒绝的 Promise 时，构建会失败。
 
+部署时请使用同一次构建生成的 HTML、`hashmap.json` 和静态资源。如果页面脚本包含预渲染 HTML，单独修改组件也可能改变脚本地址。旧页面仍可能引用以前的带哈希资源，这段时间内请保留它们。
+
 ### 为什么需要 `spa:sync-render`
 
 `VitePress` 在首次访问时直接交付静态 HTML；发生 `SPA` 路由切换时，`Vue` 主体内容的更新是同步完成的，而非 `Vue` 组件对应的 HTML、`CSS` 和 hydration 资源往往稍后才到位。默认行为能够保证最终结果正确，但切页过程中可能看到组件晚于正文出现，或者先出现无样式内容。
@@ -83,8 +85,16 @@
 
 ```js [xxx.md.js]
 import { __CSS_LOADING_RUNTIME__ } from './chunks/client-runtime.41d9d1b5.js';
-await __CSS_LOADING_RUNTIME__(['/assets/styles.css', '/assets/styles2.css', '/assets/styles3.css']);
+export async function __DOCS_ISLANDS_LOAD_CSS__() {
+  await __CSS_LOADING_RUNTIME__([
+    '/assets/styles.css',
+    '/assets/styles2.css',
+    '/assets/styles3.css',
+  ]);
+}
 ```
+
+每次通过 SPA 进入页面时，VitePress 都会等待这个函数完成，回访也一样。切换路由时样式表可能已被移除，但浏览器仍会复用页面模块。即使样式链接已经存在，仍须等待它加载完成。
 
 对当前示例页面来说，`Landing`、`ReactComp2`、`ReactComp3` 均使用 `spa:sync-render` 指令：
 

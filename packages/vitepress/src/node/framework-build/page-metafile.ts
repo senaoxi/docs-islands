@@ -216,11 +216,13 @@ export const injectPageMetafileReferences = ({
   indexPublicPath,
   outDir,
   renderedHtmlPaths,
+  transformPageHtml,
 }: {
   currentPagePublicPathByHtmlPath: Map<string, string>;
   indexPublicPath: string;
   outDir: string;
   renderedHtmlPaths: ReadonlySet<string>;
+  transformPageHtml?: (html: string) => string;
 }): void => {
   for (const htmlFilePath of renderedHtmlPaths) {
     const relativeHtmlPath = relative(outDir, htmlFilePath).replaceAll(
@@ -230,7 +232,9 @@ export const injectPageMetafileReferences = ({
     const currentPagePublicPath =
       currentPagePublicPathByHtmlPath.get(relativeHtmlPath);
     const html = fs.readFileSync(htmlFilePath, 'utf8');
-    const sanitizedHtml = stripInjectedPageMetafileReferences(html);
+    const sanitizedHtml = stripInjectedPageMetafileReferences(
+      transformPageHtml ? transformPageHtml(html) : html,
+    );
     const injectedMetaTags = createPageMetafileReferenceTags({
       currentPagePublicPath,
       indexPublicPath,

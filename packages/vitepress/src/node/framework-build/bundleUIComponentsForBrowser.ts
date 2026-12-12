@@ -18,7 +18,7 @@ import type {
   RuntimeBundleMetric,
   SpaSyncComponentSideEffectMetric,
 } from '#dep-types/page';
-import type { RollupOutput } from '#dep-types/rollup';
+import type { OutputChunk, RollupOutput } from '#dep-types/rollup';
 import type { ConfigType } from '#dep-types/utils';
 import { VITEPRESS_BUILD_LOG_GROUPS } from '#shared/constants/log-groups/build';
 import { parse, type ParserPlugin } from '@babel/parser';
@@ -654,6 +654,24 @@ const createStaticAssetModuleMetrics = ({
   });
 };
 
+function collectStaticCssBundles(
+  entry: OutputChunk,
+  chunks: ReadonlyMap<string, OutputChunk>,
+): Set<string> {
+  const css = new Set<string>();
+  const reachable = new Set([entry]);
+  for (const chunk of reachable) {
+    for (const file of chunk.viteMetadata?.importedCss ?? []) {
+      css.add(join('/', file));
+    }
+    for (const file of chunk.imports) {
+      const dependency = chunks.get(file);
+      if (dependency) reachable.add(dependency);
+    }
+  }
+  return css;
+}
+
 function collectReferencedJsFiles(
   entryFile: string,
   outputMetricMap: Map<string, BuildOutputMetric>,
@@ -711,6 +729,7 @@ function createSpaSyncBuildEffects(
     string,
     SpaSyncComponentSideEffectMetric
   >();
+  const blockingCssBytes = new Map<string, number>();
 
   for (const [renderId, usedSnippet] of usedSnippetContainer.entries()) {
     if (
@@ -771,6 +790,7 @@ function createSpaSyncBuildEffects(
           file: metric.file,
           type: metric.type,
         });
+        blockingCssBytes.set(metric.file, metric.bytes);
         existing.blockingCssBytes += metric.bytes;
       }
     }
@@ -802,14 +822,11 @@ function createSpaSyncBuildEffects(
       (sum, component) => sum + component.renderIds.length,
       0,
     ),
-    totalBlockingCssBytes: components.reduce(
-      (sum, component) => sum + component.blockingCssBytes,
+    totalBlockingCssBytes: [...blockingCssBytes.values()].reduce(
+      (sum, bytes) => sum + bytes,
       0,
     ),
-    totalBlockingCssCount: components.reduce(
-      (sum, component) => sum + component.blockingCssCount,
-      0,
-    ),
+    totalBlockingCssCount: blockingCssBytes.size,
     totalEmbeddedHtmlBytes: components.reduce(
       (sum, component) => sum + component.embeddedHtmlBytes,
       0,
@@ -1127,6 +1144,11 @@ export async function bundleUIComponentsForBrowser(
       Set<string>
     >();
     const outputMetricMap = new Map<string, BuildOutputMetric>();
+    const chunks = new Map(
+      output.output
+        .filter((chunk) => isOutputChunk(chunk))
+        .map((chunk) => [chunk.fileName, chunk]),
+    );
 
     for (const chunk of output.output) {
       if (isOutputChunk(chunk) && chunk.isEntry && chunk.facadeModuleId) {
@@ -1136,8 +1158,7 @@ export async function bundleUIComponentsForBrowser(
 
         const componentModuleRelativePath = join('/', chunk.fileName);
 
-        const importedCss = [...(chunk.viteMetadata?.importedCss ?? [])];
-        const publicCssBundlePaths = importedCss.map((css) => join('/', css));
+        const publicCssBundlePaths = collectStaticCssBundles(chunk, chunks);
 
         /**
          * If the rendering component in the current page is NOT only rendered with client:only strategy,
@@ -1149,7 +1170,7 @@ export async function bundleUIComponentsForBrowser(
         ) {
           preRenderComponentNameToCssBundlePathsMap.set(
             clientComponentInfo.componentName,
-            new Set(publicCssBundlePaths),
+            publicCssBundlePaths,
           );
         }
 
@@ -1175,7 +1196,7 @@ export async function bundleUIComponentsForBrowser(
         componentEntries.push({
           componentPath: clientComponentInfo.componentPath,
           componentName: clientComponentInfo.componentName,
-          cssBundlePath: publicCssBundlePaths,
+          cssBundlePath: [...publicCssBundlePaths],
           assetsBundlePath: publicAssetsBundlePaths,
           loaderImportedName: 'default',
           modulePath: componentModuleRelativePath,

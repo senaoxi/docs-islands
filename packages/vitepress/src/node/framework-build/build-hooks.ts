@@ -45,6 +45,7 @@ import type { UIFrameworkBuildAdapter } from './adapter';
 import { buildUIFrameworkIntegrationInMPA } from './buildUIFrameworkIntegrationInMPA';
 import { bundleUIComponentsForBrowser } from './bundleUIComponentsForBrowser';
 import { bundleUIComponentsForSSR } from './bundleUIComponentsForSSR';
+import { createPageChunkWriter } from './page-chunks';
 import {
   createPageMetafileArtifacts,
   injectPageMetafileReferences,
@@ -126,34 +127,41 @@ const wrapPageBuildMetrics = (
 
 const writeSpaSyncRenderedPageClientChunks = ({
   clientRuntimeFileName,
+  config,
   framework,
+  getPageMetafile,
   loggerScopeId,
   markdownModuleIdToSpaSyncRenderMap,
-  outDir,
+  metaChunk,
 }: {
   clientRuntimeFileName: string;
+  config: ConfigType;
   framework: string;
+  getPageMetafile: (markdownModuleId: string) => PageMetafile | undefined;
   loggerScopeId: string;
   markdownModuleIdToSpaSyncRenderMap: ReturnType<
     RenderController<PageBuildMetrics>['getMarkdownModuleIdToSpaSyncRenderMap']
   >;
-  outDir: string;
+  metaChunk?: boolean;
 }) => {
   if (markdownModuleIdToSpaSyncRenderMap.size === 0) {
-    return;
+    return null;
   }
 
   const Logger = getVitePressGroupLogger(
     VITEPRESS_BUILD_LOG_GROUPS.frameworkBuildSsrIntegration,
     loggerScopeId,
   );
+  const chunks = createPageChunkWriter(config, metaChunk);
 
   for (const [
     markdownModuleId,
     spaSyncRender,
   ] of markdownModuleIdToSpaSyncRenderMap.entries()) {
     const transformElapsed = createElapsedTimer();
-    const { outputPath, code, renderIdToSpaSyncRenderMap } = spaSyncRender;
+    const { outputPath, code, isImported, renderIdToSpaSyncRenderMap } =
+      spaSyncRender;
+    const pageMetafile = getPageMetafile(markdownModuleId);
     const { code: transformedCode, stats } =
       transformSSRContainerIntegrationCode(
         code,
@@ -178,9 +186,16 @@ const writeSpaSyncRenderedPageClientChunks = ({
           };
         },
         loggerScopeId,
+        pageMetafile?.cssBundlePaths,
       );
 
+    let pageClientChunkFile = outputPath;
     if (stats.totalTransformations > 0) {
+      pageClientChunkFile = chunks.write(
+        outputPath,
+        transformedCode,
+        isImported,
+      );
       Logger.success(
         `
           Complete ${stats.totalTransformations} pre-rendering injections for ${framework} page ${markdownModuleId}
@@ -189,14 +204,17 @@ const writeSpaSyncRenderedPageClientChunks = ({
         `,
         transformElapsed(),
       );
-      fs.writeFileSync(join(outDir, outputPath), transformedCode);
-      continue;
+    } else {
+      Logger.info(
+        `no transformations performed, preserving original code for ${framework} page ${markdownModuleId}`,
+      );
     }
-
-    Logger.info(
-      `no transformations performed, preserving original code for ${framework} page ${markdownModuleId}`,
-    );
+    if (pageMetafile?.buildMetrics?.spaSyncEffects) {
+      pageMetafile.buildMetrics.spaSyncEffects.pageClientChunkFile =
+        config.wrapBaseUrl(join('/', pageClientChunkFile));
+    }
   }
+  return chunks.finish();
 };
 
 const collectPageComponentBundles = ({
@@ -716,11 +734,11 @@ export function registerUIFrameworkBuildHooks(
       ]),
     );
 
-    if (markdownModuleIdToSpaSyncRenderMap.size > 0) {
-      for (const [
-        markdownModuleId,
-        spaSyncRender,
-      ] of markdownModuleIdToSpaSyncRenderMap.entries()) {
+    const transformPageHtml = writeSpaSyncRenderedPageClientChunks({
+      clientRuntimeFileName: fileName,
+      config,
+      framework,
+      getPageMetafile(markdownModuleId) {
         const normalizedMarkdownModuleId = normalizePath(
           markdownModuleId,
         ).replace(/[#?].*$/, '');
@@ -731,23 +749,11 @@ export function registerUIFrameworkBuildHooks(
           : (pageIdByNormalizedMarkdownModuleId.get(
               normalizedMarkdownModuleId,
             ) ?? derivedPageId);
-        const pageMetafile = transformedPageMetafileMap[pageId];
-
-        if (!pageMetafile?.buildMetrics?.spaSyncEffects) {
-          continue;
-        }
-
-        pageMetafile.buildMetrics.spaSyncEffects.pageClientChunkFile =
-          wrapBaseUrl(join('/', spaSyncRender.outputPath));
-      }
-    }
-
-    writeSpaSyncRenderedPageClientChunks({
-      clientRuntimeFileName: fileName,
-      framework,
+        return transformedPageMetafileMap[pageId];
+      },
       loggerScopeId,
       markdownModuleIdToSpaSyncRenderMap,
-      outDir,
+      metaChunk: siteConfig.metaChunk,
     });
 
     if (Object.keys(transformedPageMetafileMap).length > 0) {
@@ -809,6 +815,7 @@ export function registerUIFrameworkBuildHooks(
         ...pageMetafileReferences,
         outDir,
         renderedHtmlPaths,
+        transformPageHtml: transformPageHtml ?? undefined,
       });
 
       Logger.success(

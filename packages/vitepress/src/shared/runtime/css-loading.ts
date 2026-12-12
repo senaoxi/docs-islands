@@ -120,6 +120,7 @@ async function loadHighPriorityStyles(
     let failedCount = 0;
     const totalStyles = highPriorityRenderStyles.length;
     let isResolved = false;
+    const listeners = new AbortController();
     const loadResults = new Map<string, LoadResult>(); // Track the loading result of each CSS.
     const performanceMetrics: PerformanceMetrics = {
       totalStartTime: startTime,
@@ -144,6 +145,7 @@ async function loadHighPriorityStyles(
     const timeoutId = setTimeout(() => {
       if (!isResolved) {
         isResolved = true;
+        listeners.abort();
         const endTime = performance.now();
         performanceMetrics.totalLoadTime = endTime - startTime;
 
@@ -171,6 +173,7 @@ async function loadHighPriorityStyles(
       const completedCount = loadedCount + failedCount;
       if (completedCount === totalStyles) {
         isResolved = true;
+        listeners.abort();
         clearTimeout(timeoutId);
 
         const endTime = performance.now();
@@ -210,13 +213,23 @@ async function loadHighPriorityStyles(
       }
     };
 
+    const styles = new Map<string, HTMLLinkElement>();
+    const links = document.querySelectorAll<HTMLLinkElement>(
+      'link[rel~="stylesheet" i][href]',
+    );
+    for (const link of links) {
+      if (!link.disabled && (!styles.has(link.href) || link.sheet)) {
+        styles.set(link.href, link);
+      }
+    }
+
     const loadStyleWithRetry = (styleUrl: string, retries = 0): void => {
+      if (isResolved) return;
       const loadStartTime = performance.now();
 
-      const existingLink = document.querySelector<HTMLLinkElement>(
-        `link[href="${styleUrl}"]`,
-      );
-      if (existingLink) {
+      const href = new URL(styleUrl, document.baseURI).href;
+      const existingLink = styles.get(href);
+      if (existingLink?.sheet) {
         performanceMetrics.duplicatesDetected++;
         loadedCount++;
         loadResults.set(styleUrl, { success: true, cached: true });
@@ -224,11 +237,7 @@ async function loadHighPriorityStyles(
         return;
       }
 
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = styleUrl;
-      link.dataset.vriteCssBundle = styleUrl;
-      link.crossOrigin = 'anonymous';
+      const link = existingLink ?? document.createElement('link');
 
       const onLoad = (): void => {
         const loadTime = performance.now() - loadStartTime;
@@ -247,6 +256,8 @@ async function loadHighPriorityStyles(
       };
 
       const onError = (): void => {
+        styles.delete(href);
+        if (link.dataset.vriteCssBundle !== undefined) link.remove();
         if (retries < retryCount) {
           performanceMetrics.retriesPerformed++;
 
@@ -255,11 +266,6 @@ async function loadHighPriorityStyles(
               'error',
               `CSS loading failed for ${styleUrl}, retrying (${retries + 1}/${retryCount})`,
             );
-          }
-
-          // Remove the failed link element.
-          if (link.parentNode) {
-            link.remove();
           }
 
           // Delay retry.
@@ -290,10 +296,18 @@ async function loadHighPriorityStyles(
         }
       };
 
-      link.addEventListener('load', onLoad);
-      link.addEventListener('error', onError);
+      const options = { once: true, signal: listeners.signal };
+      link.addEventListener('load', onLoad, options);
+      link.addEventListener('error', onError, options);
 
-      document.head.append(link);
+      if (!existingLink) {
+        link.rel = 'stylesheet';
+        link.href = styleUrl;
+        link.dataset.vriteCssBundle = styleUrl;
+        link.crossOrigin = 'anonymous';
+        styles.set(href, link);
+        document.head.append(link);
+      }
     };
 
     // Start loading all CSS files.

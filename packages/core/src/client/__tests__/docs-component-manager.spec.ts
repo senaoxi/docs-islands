@@ -180,6 +180,45 @@ describe('DocsComponentManager', () => {
     );
   });
 
+  it('reconciles managed styles in page order, including pages without styles or islands', async () => {
+    document.head.innerHTML = `
+      <link rel="stylesheet" href="/theme.css">
+      <link rel="stylesheet" data-vrite-css-bundle href="/blue.css">
+      <link rel="stylesheet" data-vrite-css-bundle href="/red.css">
+    `;
+    const manager = new DocsComponentManager<TestComponent>({
+      ensureFrameworkRuntime: async () => true,
+      framework: 'test',
+      getCurrentPageId: () => '/ordered',
+      isFrameworkRuntimeAvailable: () => true,
+    });
+    const page = { loaderScript: '', modulePreloads: [], ssrInjectScript: '' };
+    getTestRuntimeWindow()[RENDER_STRATEGY_CONSTANTS.pageMetafile] = {
+      '/ordered': {
+        ...page,
+        cssBundlePaths: ['/red.css', '/green.css', '/blue.css'],
+      },
+      '/unstyled': { ...page, cssBundlePaths: [] },
+    };
+    const styles = () =>
+      [...document.head.querySelectorAll('link[rel="stylesheet"]')].map(
+        (link) => link.getAttribute('href'),
+      );
+
+    await manager.loadPageComponents('/ordered');
+    expect(styles()).toEqual([
+      '/theme.css',
+      '/red.css',
+      '/green.css',
+      '/blue.css',
+    ]);
+    await manager.loadPageComponents('/unstyled');
+    expect(styles()).toEqual(['/theme.css']);
+    await manager.loadPageComponents('/ordered');
+    await manager.loadPageComponents('/plain');
+    expect(styles()).toEqual(['/theme.css']);
+  });
+
   it('resolves runtime and component subscriptions through the shared window registry', async () => {
     const manager = new DocsComponentManager<TestComponent>({
       ensureFrameworkRuntime: async () => true,

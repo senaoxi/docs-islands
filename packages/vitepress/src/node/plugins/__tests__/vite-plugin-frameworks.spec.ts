@@ -6,7 +6,10 @@ import {
   createEmptyCompilationContainer,
   RenderController,
 } from '@docs-islands/core/node/render-controller';
+import { transformSSRContainerIntegrationCode } from '@docs-islands/core/node/ssr-container-integration-processor';
+import { resetScopedLoggerConfig, setScopedLoggerConfig } from 'logaria/core';
 import type { HmrContext, ModuleNode, Plugin, Rollup } from 'vite';
+import { build } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DIRNAME_VARIABLE_INJECTION_PLUGIN_NAME } from '../../constants/plugins/plugin-names';
 import type { RenderingFrameworkParserManager } from '../../core/framework-parser';
@@ -17,6 +20,8 @@ import { createFrameworkMarkdownHmrPlugin } from '../vite-plugin-framework-markd
 import { createFrameworkSpaSyncPlugin } from '../vite-plugin-framework-spa-sync';
 
 const mockSuccess = vi.fn();
+const moduleUrl = (code: string) =>
+  `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
 
 vi.mock('../../logger', () => ({
   getVitePressGroupLogger: () => ({
@@ -53,39 +58,6 @@ function callTransform(plugin: Plugin, code: string, id: string) {
   return typeof hook === 'function'
     ? hook.call({} as never, code, id)
     : hook.handler.call({} as never, code, id);
-}
-
-function callConfigResolved(plugin: Plugin, config: unknown) {
-  const hook = plugin.configResolved;
-
-  if (!hook) {
-    return;
-  }
-
-  if (typeof hook === 'function') {
-    hook.call({} as never, config as never);
-    return;
-  }
-
-  hook.handler.call({} as never, config as never);
-}
-
-function callGenerateBundle(
-  plugin: Plugin,
-  bundle: Record<string, Rollup.OutputAsset | Rollup.OutputChunk>,
-) {
-  const hook = plugin.generateBundle;
-
-  if (!hook) {
-    return;
-  }
-
-  if (typeof hook === 'function') {
-    hook.call({} as never, {} as never, bundle, false);
-    return;
-  }
-
-  hook.handler.call({} as never, {} as never, bundle, false);
 }
 
 describe('node/plugins', () => {
@@ -302,7 +274,82 @@ describe('node/plugins', () => {
     expect(result).toEqual([fastModule]);
   });
 
-  it('captures page chunks through the shared spa-sync plugin', () => {
+  it('waits for ordered blocking CSS on every import of a cached page', async ({
+    onTestFinished,
+  }) => {
+    setScopedLoggerConfig('test:spa-sync', {});
+    onTestFinished(() => resetScopedLoggerConfig('test:spa-sync'));
+    const entry = '/virtual/client-entry.js';
+    const bundle = await build({
+      configFile: false,
+      logLevel: 'silent',
+      build: {
+        write: false,
+        rollupOptions: {
+          input: { app: entry },
+          preserveEntrySignatures: 'strict',
+        },
+      },
+      plugins: [
+        {
+          name: 'test:page-import',
+          resolveId: (id) => (id === entry ? entry : null),
+          load: (id) =>
+            id === entry ? 'export const load = file => import(file)' : null,
+        },
+        createFrameworkSpaSyncPlugin({
+          framework: 'react',
+          isTrackedChunk: (
+            name,
+            chunk,
+          ): chunk is Rollup.OutputChunk & {
+            facadeModuleId: string;
+          } => name.endsWith('.md.js') && chunk.type === 'chunk',
+          name: 'test:spa-sync',
+          renderController: new RenderController(),
+        }),
+      ],
+    });
+    if (!('output' in bundle)) throw new Error('Expected an ESM bundle');
+    const runtime = moduleUrl(`
+      export const calls = [];
+      export async function __CSS_LOADING_RUNTIME__(urls) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        calls.push(urls);
+      }
+    `);
+    const { code } = transformSSRContainerIntegrationCode(
+      `export default () => createVNode("div", {
+        "__render_id__": "card",
+        "__render_component__": "Card",
+        "__render_directive__": "ssr:only",
+        "__spa_sync_render__": "true"
+      });`,
+      () => ({
+        clientRuntimeFileName: 'runtime.js',
+        ssrCssBundlePaths: new Set(['/red.css', '/blue.css']),
+        ssrHtml: '<span>Card</span>',
+      }),
+      'test:spa-sync',
+      ['/blue.css', '/async.css', '/red.css'],
+    );
+    const page = moduleUrl(code.replace('./chunks/runtime.js', runtime));
+    const { load } = await import(moduleUrl(bundle.output[0].code));
+    const { calls } = await import(runtime);
+    const first = await load(page);
+    expect(calls).toEqual([['/blue.css', '/red.css']]);
+    await expect(load(page)).resolves.toBe(first);
+    const superseded = load(page);
+    const plain = load(moduleUrl('export default "plain"'));
+    await expect(plain).resolves.toMatchObject({ default: 'plain' });
+    await expect(superseded).resolves.toBe(first);
+    expect(calls).toEqual([
+      ['/blue.css', '/red.css'],
+      ['/blue.css', '/red.css'],
+    ]);
+  });
+
+  it('marks a page chunk imported by another page for URL preservation', async () => {
     const renderController = new RenderController();
     const plugin = createFrameworkSpaSyncPlugin({
       framework: 'react',
@@ -316,27 +363,44 @@ describe('node/plugins', () => {
       renderController,
     });
 
-    callConfigResolved(plugin, {
+    const pageId = '/workspace/docs/page.md';
+    const parentId = '/workspace/docs/parent.md';
+    const bundle = await build({
+      configFile: false,
+      logLevel: 'silent',
       build: {
-        ssr: false,
+        write: false,
+        rollupOptions: {
+          input: { page: pageId, parent: parentId },
+          output: { entryFileNames: 'assets/[name].js' },
+          preserveEntrySignatures: 'strict',
+        },
       },
+      plugins: [
+        {
+          name: 'test:cross-page-import',
+          resolveId: (id) => (id === pageId || id === parentId ? id : null),
+          load(id) {
+            if (id === pageId) return 'export const label = "page"';
+            if (id === parentId) return `export { label } from "${pageId}"`;
+            return null;
+          },
+        },
+        plugin,
+      ],
     });
-    callGenerateBundle(plugin, {
-      'assets/page.js': {
-        type: 'chunk',
-        facadeModuleId: '/workspace/docs/page.md',
-        code: 'export {};',
-      } as Rollup.OutputChunk & { facadeModuleId: string },
-    });
+    if (!('output' in bundle)) throw new Error('Expected an ESM bundle');
+    const page = bundle.output.find(
+      (entry) => entry.fileName === 'assets/page.js',
+    );
+    if (page?.type !== 'chunk') throw new Error('Expected the page chunk');
 
     expect(
-      renderController.getClientChunkByFacadeModuleId(
-        'react',
-        '/workspace/docs/page.md',
-      ),
+      renderController.getClientChunkByFacadeModuleId('react', pageId),
     ).toEqual({
       outputPath: 'assets/page.js',
-      code: 'export {};',
+      code: page.code,
+      isImported: true,
     });
   });
 });

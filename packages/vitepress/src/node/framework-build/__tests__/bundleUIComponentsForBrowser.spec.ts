@@ -425,19 +425,25 @@ describe('bundleUIComponentsForBrowser', () => {
       ],
     ]);
 
-    const { buildMetrics, loaderScript } = await bundleUIComponentsForBrowser(
-      config,
-      clientComponents,
-      usedSnippetContainer,
-      reactAdapter,
-      TEST_LOGGER_SCOPE_ID,
-    );
+    const { buildMetrics, cssBundlePaths, loaderScript } =
+      await bundleUIComponentsForBrowser(
+        config,
+        clientComponents,
+        usedSnippetContainer,
+        reactAdapter,
+        TEST_LOGGER_SCOPE_ID,
+      );
     const loaderScriptContent = fs.readFileSync(
       join(config.outDir, loaderScript),
       'utf8',
     );
 
     expect(buildMetrics.components).toHaveLength(2);
+    expect(cssBundlePaths).toHaveLength(1);
+    expect(buildMetrics.spaSyncEffects?.totalBlockingCssCount).toBe(1);
+    for (const snippet of usedSnippetContainer.values()) {
+      expect(snippet.ssrCssBundlePaths).toEqual(new Set(cssBundlePaths));
+    }
     expect(
       buildMetrics.components.map((metric) => metric.componentName),
     ).toEqual(['MultiExportAlpha', 'MultiExportBeta']);

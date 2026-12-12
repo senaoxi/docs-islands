@@ -24,6 +24,8 @@ The default `cleanUrls: false` works for both `index.md` and regular articles. A
 
 Set your VitePress hooks **before** calling `apply`. A `transformHtml` hook that returns nothing preserves the input. Your `buildEnd` hook runs after the island assets and page metadata are written. A rejected hook fails the build.
 
+Deploy the HTML, `hashmap.json` and assets from the same build. Changing only a component can change the page script URL when that script contains prerendered HTML. Keep previous hashed assets available while older pages may still reference them.
+
 ### Why `spa:sync-render` Exists
 
 `VitePress` ships static HTML on the first visit. During `SPA` route changes, the main `Vue` content updates synchronously, while the HTML, `CSS`, and hydration resources for non-`Vue` components often arrive later. The default behavior is still correct, but it can leave a noticeable gap where the page content has changed and the component has not fully landed yet.
@@ -83,8 +85,16 @@ The additional size mostly comes from two places:
 
 ```js [xxx.md.js]
 import { __CSS_LOADING_RUNTIME__ } from './chunks/client-runtime.41d9d1b5.js';
-await __CSS_LOADING_RUNTIME__(['/assets/styles.css', '/assets/styles2.css', '/assets/styles3.css']);
+export async function __DOCS_ISLANDS_LOAD_CSS__() {
+  await __CSS_LOADING_RUNTIME__([
+    '/assets/styles.css',
+    '/assets/styles2.css',
+    '/assets/styles3.css',
+  ]);
+}
 ```
+
+VitePress waits for this function on each SPA visit, including return visits. The browser can reuse a page module after the previous route has removed its stylesheets. An existing link that is still loading is not enough.
 
 For the current example page, `Landing`, `ReactComp2`, and `ReactComp3` all use the `spa:sync-render` directive:
 

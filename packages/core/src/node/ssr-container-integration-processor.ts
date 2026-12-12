@@ -9,6 +9,7 @@ import {
   RENDER_STRATEGY_ATTRS,
   RENDER_STRATEGY_CONSTANTS,
 } from '../shared/constants/render-strategy';
+import { PAGE_CSS_LOADER } from '../shared/constants/runtime';
 import type { SpaRenderPayload } from '../types/component';
 import { getCoreGroupLogger } from './logger';
 
@@ -58,6 +59,7 @@ class SSRContainerIntegrationProcessor {
   private readonly callback: SSRContainerIntegrationCallback;
   private readonly loggerScopeId?: string;
   private readonly Logger: ReturnType<typeof getCoreGroupLogger>;
+  private readonly pageCssBundlePaths: readonly string[];
   private readonly sourceCode: string;
   private transformations: TransformationRecord[] = [];
 
@@ -65,10 +67,12 @@ class SSRContainerIntegrationProcessor {
     sourceCode: string,
     callback: SSRContainerIntegrationCallback,
     loggerScopeId?: string,
+    pageCssBundlePaths: readonly string[] = [],
   ) {
     this.sourceCode = sourceCode;
     this.callback = callback;
     this.loggerScopeId = loggerScopeId;
+    this.pageCssBundlePaths = pageCssBundlePaths;
     this.Logger = getCoreGroupLogger(
       CORE_TRANSFORM_LOG_GROUPS.ssrContainerIntegration,
       loggerScopeId,
@@ -379,7 +383,14 @@ class SSRContainerIntegrationProcessor {
       return;
     }
 
-    const cssPathsArray = [...ssrCssBundlePaths];
+    const cssPathsArray = [
+      ...new Set([
+        ...this.pageCssBundlePaths.filter((path) =>
+          ssrCssBundlePaths.has(path),
+        ),
+        ...ssrCssBundlePaths,
+      ]),
+    ];
 
     const validCssPaths = cssPathsArray.filter((path) => {
       if (typeof path !== 'string' || path.trim().length === 0) {
@@ -429,15 +440,12 @@ class SSRContainerIntegrationProcessor {
         Logger.success('CSS loading runtime import statement injected');
       }
 
-      if (this.hasExistingCSSRuntimeCall(validProgramNode)) {
+      if (this.hasExistingCSSLoader(validProgramNode)) {
         Logger.info(
           'CSS loading runtime call already exists, skipping injection',
         );
       } else {
-        const awaitStatement = this.createCSSRuntimeCall(validCssPaths);
-        const insertPosition = this.findAwaitInsertPosition(validProgramNode);
-
-        validProgramNode.body.splice(insertPosition, 0, awaitStatement);
+        validProgramNode.body.push(this.createCSSLoader(validCssPaths));
         Logger.success(
           `CSS loading runtime call injected for ${validCssPaths.length} CSS files`,
         );
@@ -462,14 +470,12 @@ class SSRContainerIntegrationProcessor {
     );
   }
 
-  private hasExistingCSSRuntimeCall(programNode: t.Program): boolean {
+  private hasExistingCSSLoader(programNode: t.Program): boolean {
     return programNode.body.some(
       (node) =>
-        t.isExpressionStatement(node) &&
-        t.isAwaitExpression(node.expression) &&
-        t.isCallExpression(node.expression.argument) &&
-        t.isIdentifier(node.expression.argument.callee) &&
-        node.expression.argument.callee.name === '__CSS_LOADING_RUNTIME__',
+        t.isExportNamedDeclaration(node) &&
+        t.isFunctionDeclaration(node.declaration) &&
+        node.declaration.id?.name === PAGE_CSS_LOADER,
     );
   }
 
@@ -487,7 +493,7 @@ class SSRContainerIntegrationProcessor {
     );
   }
 
-  private createCSSRuntimeCall(cssPathsArray: string[]): t.ExpressionStatement {
+  private createCSSLoader(cssPathsArray: string[]): t.ExportNamedDeclaration {
     const cssPathsArrayExpression = t.arrayExpression(
       cssPathsArray.map((path) => t.stringLiteral(path)),
     );
@@ -497,7 +503,15 @@ class SSRContainerIntegrationProcessor {
       ]),
     );
 
-    return t.expressionStatement(awaitExpression);
+    return t.exportNamedDeclaration(
+      t.functionDeclaration(
+        t.identifier(PAGE_CSS_LOADER),
+        [],
+        t.blockStatement([t.expressionStatement(awaitExpression)]),
+        false,
+        true,
+      ),
+    );
   }
 
   private findImportInsertPosition(programNode: t.Program): number {
@@ -506,16 +520,6 @@ class SSRContainerIntegrationProcessor {
     );
 
     return lastImportIndex === -1 ? 0 : lastImportIndex + 1;
-  }
-
-  private findAwaitInsertPosition(programNode: t.Program): number {
-    const firstNonImportIndex = programNode.body.findIndex(
-      (node) => !t.isImportDeclaration(node) && !t.isDirectiveLiteral(node),
-    );
-
-    return firstNonImportIndex === -1
-      ? programNode.body.length
-      : firstNonImportIndex;
   }
 
   getTransformationStats(): TransformWithStatsResult['stats'] {
@@ -533,11 +537,13 @@ export function transformSSRContainerIntegrationCode(
   sourceCode: string,
   callback: SSRContainerIntegrationCallback,
   loggerScopeId?: string,
+  pageCssBundlePaths?: readonly string[],
 ): TransformWithStatsResult {
   const processor = new SSRContainerIntegrationProcessor(
     sourceCode,
     callback,
     loggerScopeId,
+    pageCssBundlePaths,
   );
   const result = processor.process();
   const stats = processor.getTransformationStats();
