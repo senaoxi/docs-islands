@@ -14,6 +14,7 @@ import { LOGGER_FACADE_PLUGIN_NAME } from '../constants/core/plugin-names';
 import { getVitePressGroupLogger } from '../logger';
 import { mergeAnalysisConfig } from './config-merge-helpers';
 import { ensureVitepressViteConfig } from './integration-plugin';
+import { getSiteDefines } from './resolve-config';
 import { createVitePressLoggerFacadePlugin } from './vite-plugin-logger-facade';
 import {
   createLoggerTreeShakingPlugin,
@@ -197,8 +198,7 @@ export function applyDocsIslandsViteBaseConfig(
 
   const viteConfig = ensureVitepressViteConfig(vitepressConfig);
 
-  viteConfig.define!.__BASE__ = JSON.stringify(siteConfig.base);
-  viteConfig.define!.__CLEAN_URLS__ = JSON.stringify(siteConfig.cleanUrls);
+  Object.assign(viteConfig.define!, getSiteDefines(siteConfig));
 
   /**
    * Do not pre-bundle @docs-islands/vitepress,
@@ -224,12 +224,4 @@ export function applyDocsIslandsViteBaseConfig(
       viteConfig.plugins!.push(loggerTreeShakingPlugin);
     }
   }
-
-  if (!options.siteDevtoolsEnabled) {
-    return;
-  }
-
-  // Site DevTools source preview uses module workers that may code-split during
-  // downstream Vite builds. The default IIFE worker output breaks that build.
-  viteConfig.worker!.format = 'es';
 }

@@ -2,13 +2,9 @@ import { pkgExists } from '@docs-islands/utils/general';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DefaultTheme, UserConfig } from 'vitepress';
-import { ensureVitepressViteConfig } from '../core/integration-plugin';
-
-interface ViteAliasEntry {
-  find: string | RegExp;
-  replacement: string;
-}
+import { normalizePath, type Plugin } from 'vite';
+import { SITE_DEVTOOLS_OPTIONAL_DEPENDENCY_BOOTSTRAP_PLUGIN_NAME } from '../constants/core/plugin-names';
+import { resolveDependencyResolutionBase } from '../core/dependency-resolution';
 
 interface ResolveOptionalDependencyFallbackPathOptions {
   builtRelativePath?: string;
@@ -59,117 +55,99 @@ export function resolveSiteDevToolsOptionalDependencyFallbackPath({
   return path.join(packageRoot, sourceRelativePath);
 }
 
-const siteDevtoolsOptionalDependencyFallbacks = [
-  {
-    dependency: 'vue-json-pretty',
-    specifiers: [
-      {
-        find: 'vue-json-pretty',
-        replacement: resolveSiteDevToolsOptionalDependencyFallbackPath({
-          builtRelativePath: 'theme/optional-deps/vue-json-pretty.mjs',
-          sourceRelativePath: 'theme/optional-deps/vue-json-pretty.ts',
-        }),
-      },
-      {
-        find: 'vue-json-pretty/lib/styles.css',
-        replacement: resolveSiteDevToolsOptionalDependencyFallbackPath({
-          builtRelativePath: 'theme/optional-deps/empty.css',
-          sourceRelativePath: 'theme/optional-deps/empty.css',
-        }),
-      },
-    ],
-  },
-  {
-    dependency: 'prettier',
-    specifiers: [
-      {
-        find: 'prettier/standalone',
-        replacement: resolveSiteDevToolsOptionalDependencyFallbackPath({
-          builtRelativePath: 'theme/optional-deps/prettier-standalone.mjs',
-          sourceRelativePath: 'theme/optional-deps/prettier-standalone.ts',
-        }),
-      },
-      ...[
-        'prettier/plugins/babel',
-        'prettier/plugins/estree',
-        'prettier/plugins/html',
-        'prettier/plugins/markdown',
-        'prettier/plugins/postcss',
-        'prettier/plugins/yaml',
-      ].map(
-        (specifier): ViteAliasEntry => ({
-          find: specifier,
-          replacement: resolveSiteDevToolsOptionalDependencyFallbackPath({
-            builtRelativePath: 'theme/optional-deps/prettier-plugin.mjs',
-            sourceRelativePath: 'theme/optional-deps/prettier-plugin.ts',
-          }),
-        }),
-      ),
-    ],
-  },
-  {
-    dependency: 'shiki',
-    specifiers: [
-      {
-        find: 'shiki',
-        replacement: resolveSiteDevToolsOptionalDependencyFallbackPath({
-          builtRelativePath: 'theme/optional-deps/shiki.mjs',
-          sourceRelativePath: 'theme/optional-deps/shiki.ts',
-        }),
-      },
-    ],
-  },
-] as const;
+const themeDirectory = normalizePath(
+  resolveSiteDevToolsOptionalDependencyFallbackPath({
+    sourceRelativePath: 'theme',
+  }),
+);
+const builtThemeDirectory = normalizePath(
+  path.resolve(themeDirectory, '../dist/theme'),
+);
 
-const normalizeAliasEntries = (
-  alias: NonNullable<
-    NonNullable<UserConfig<DefaultTheme.Config>['vite']>['resolve']
-  >['alias'],
-): ViteAliasEntry[] => {
-  if (!alias) {
-    return [];
-  }
-
-  if (Array.isArray(alias)) {
-    return alias as ViteAliasEntry[];
-  }
-
-  return Object.entries(alias).map(([find, replacement]) => ({
-    find,
-    replacement,
-  }));
+const isSiteDevToolsModule = (id: string) => {
+  const normalizedId = normalizePath(id);
+  return (
+    normalizedId.startsWith(`${themeDirectory}/`) ||
+    normalizedId.startsWith(`${builtThemeDirectory}/`)
+  );
 };
 
-export function applySiteDevToolsOptionalDependencyFallbacks(
-  vitepressConfig: UserConfig<DefaultTheme.Config>,
-  resolutionBase: string,
-): void {
-  const missingAliases = siteDevtoolsOptionalDependencyFallbacks.flatMap(
-    ({ dependency, specifiers }) =>
-      pkgExists(dependency, resolutionBase) ? [] : specifiers,
-  );
+const fallbackModules = new Map(
+  [
+    ['vue-json-pretty', 'vue-json-pretty'],
+    ['vue-json-pretty/lib/styles.css', 'empty.css'],
+    ['prettier/standalone', 'prettier-standalone'],
+    ['prettier/plugins/babel', 'prettier-plugin'],
+    ['prettier/plugins/estree', 'prettier-plugin'],
+    ['prettier/plugins/html', 'prettier-plugin'],
+    ['prettier/plugins/markdown', 'prettier-plugin'],
+    ['prettier/plugins/postcss', 'prettier-plugin'],
+    ['prettier/plugins/yaml', 'prettier-plugin'],
+    ['shiki', 'shiki'],
+  ].map(([specifier, file]) => {
+    const base = `theme/optional-deps/${file}`;
+    const replacement = file.endsWith('.css')
+      ? normalizePath(path.join(themeDirectory, 'optional-deps', file))
+      : normalizePath(
+          resolveSiteDevToolsOptionalDependencyFallbackPath({
+            builtRelativePath: `${base}.mjs`,
+            sourceRelativePath: `${base}.ts`,
+          }),
+        );
+    return [specifier, replacement] as const;
+  }),
+);
 
-  if (missingAliases.length === 0) {
-    return;
-  }
+function createSiteDevToolsWorkerPlugin(
+  resolveId: Plugin['resolveId'],
+): Plugin {
+  let isConsoleWorker = false;
+  return {
+    name: 'docs-islands:vitepress:site-devtools-worker',
+    enforce: 'pre',
+    resolveId,
+    buildStart({ input }) {
+      isConsoleWorker = Object.values(input).some((entry) =>
+        isSiteDevToolsModule(entry),
+      );
+    },
+    outputOptions(options) {
+      return isConsoleWorker ? { ...options, format: 'es' } : null;
+    },
+  };
+}
 
-  const viteConfig = ensureVitepressViteConfig(vitepressConfig);
+export function createSiteDevToolsBuildPlugin(): Plugin {
+  let resolutionBase: string;
+  const resolveId = (id: string, importer?: string) => {
+    const fallback = fallbackModules.get(id);
+    if (!fallback || !importer || !isSiteDevToolsModule(importer)) return null;
 
-  if (!viteConfig.resolve) {
-    viteConfig.resolve = {};
-  }
+    return pkgExists(id.split('/')[0], resolutionBase) ? null : fallback;
+  };
 
-  const aliasEntries = normalizeAliasEntries(viteConfig.resolve.alias);
-
-  for (const nextAlias of missingAliases) {
-    const hasExistingAlias = aliasEntries.some(
-      (aliasEntry) => aliasEntry.find === nextAlias.find,
-    );
-
-    if (!hasExistingAlias) {
-      aliasEntries.push(nextAlias);
-    }
-  }
-
-  viteConfig.resolve.alias = aliasEntries;
+  return {
+    name: SITE_DEVTOOLS_OPTIONAL_DEPENDENCY_BOOTSTRAP_PLUGIN_NAME,
+    enforce: 'pre',
+    resolveId,
+    config: {
+      order: 'post',
+      handler(config) {
+        resolutionBase = resolveDependencyResolutionBase(
+          config.vitepress?.root ?? config.root ?? process.cwd(),
+        );
+        const userPlugins = config.worker?.plugins;
+        return {
+          worker: {
+            plugins: () => [
+              ...(typeof userPlugins === 'function'
+                ? userPlugins()
+                : (userPlugins ?? [])),
+              createSiteDevToolsWorkerPlugin(resolveId),
+            ],
+          },
+        };
+      },
+    },
+  };
 }

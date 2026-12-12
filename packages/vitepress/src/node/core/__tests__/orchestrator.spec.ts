@@ -305,7 +305,7 @@ describe('createDocsIslands', () => {
     ).toBeTruthy();
   });
 
-  it('does not register site-devtools orchestration in core when disabled', async () => {
+  it('supports console imports without enabling the source endpoint by default', async () => {
     const { default: createDocsIslands } = await import('../orchestrator');
 
     const vitepressConfig: any = {};
@@ -319,7 +319,7 @@ describe('createDocsIslands', () => {
         vitepressConfig.vite?.plugins,
         SITE_DEVTOOLS_OPTIONAL_DEPENDENCY_BOOTSTRAP_PLUGIN_NAME,
       ),
-    ).toBeNull();
+    ).toBeTruthy();
     expect(
       findPluginByName(
         vitepressConfig.vite?.plugins,

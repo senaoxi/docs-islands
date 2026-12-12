@@ -17,7 +17,7 @@ import { getProjectRoot, slash } from '@docs-islands/utils/path';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'pathe';
 import { normalizePath } from 'vite';
-import type { DefaultTheme, UserConfig } from 'vitepress';
+import type { DefaultTheme, SiteConfig, UserConfig } from 'vitepress';
 import {
   getSiteDevToolsAnalysisModelMetadata,
   getSiteDevToolsAnalysisProviderMetadata,
@@ -358,26 +358,29 @@ const normalizeSiteDevToolsAnalysisConfig = (
 
 export const resolveConfig = (
   rawVitepressConfig: UserConfig<DefaultTheme.Config>,
+  site?: SiteConfig<DefaultTheme.Config>,
 ): ConfigType => {
   const vitepressResolve = (root: string, file: string) =>
     normalizePath(resolve(root, `.vitepress`, file));
-  const root = normalizePath(resolve(getProjectRoot()));
-  const assetsDir = rawVitepressConfig.assetsDir
-    ? slash(rawVitepressConfig.assetsDir).replaceAll(/^\.?\/|\/$/g, '')
+  const source = site ?? rawVitepressConfig;
+  const root = site?.root ?? normalizePath(resolve(getProjectRoot()));
+  const assetsDir = source.assetsDir
+    ? slash(source.assetsDir).replaceAll(/^\.?\/|\/$/g, '')
     : 'assets';
-  const mpa = rawVitepressConfig.mpa ?? false;
-  const base = rawVitepressConfig.base
-    ? rawVitepressConfig.base.replace(/([^/])$/, '$1/')
-    : '/';
-  const srcDir = normalizePath(resolve(root, rawVitepressConfig.srcDir || '.'));
+  const mpa = source.mpa ?? false;
+  const base = (site?.site.base || rawVitepressConfig.base || '/').replace(
+    /([^/])$/,
+    '$1/',
+  );
+  const srcDir = normalizePath(resolve(root, source.srcDir || '.'));
   const publicDir = resolve(srcDir, 'public');
-  const outDir = rawVitepressConfig.outDir
-    ? normalizePath(resolve(root, rawVitepressConfig.outDir))
+  const outDir = source.outDir
+    ? normalizePath(resolve(root, source.outDir))
     : vitepressResolve(root, 'dist');
-  const cacheDir = rawVitepressConfig.cacheDir
-    ? normalizePath(resolve(root, rawVitepressConfig.cacheDir))
+  const cacheDir = source.cacheDir
+    ? normalizePath(resolve(root, source.cacheDir))
     : vitepressResolve(root, 'cache');
-  const cleanUrls = rawVitepressConfig.cleanUrls ?? false;
+  const cleanUrls = source.cleanUrls ?? false;
   const normalizedSiteDevToolsAnalysis = normalizeSiteDevToolsAnalysisConfig(
     rawVitepressConfig.siteDevtools as SiteDevToolsUserConfig | undefined,
     root,
@@ -407,3 +410,8 @@ export const resolveConfig = (
 
   return config;
 };
+
+export const getSiteDefines = (config: ConfigType): Record<string, string> => ({
+  __BASE__: JSON.stringify(config.base),
+  __CLEAN_URLS__: JSON.stringify(config.cleanUrls),
+});

@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { normalizePath, type PluginOption } from 'vite';
+import { build, createServer, normalizePath, type PluginOption } from 'vite';
+import type { UserConfig } from 'vitepress';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claude, doubao } from '../../../../shared/site-devtools-models';
 import { REACT_DEPENDENCY_BOOTSTRAP_PLUGIN_NAME } from '../../../constants/adapters/react/plugin-names';
@@ -90,22 +91,10 @@ async function runReactDependencyBootstrapPlugin(
   });
 }
 
-async function runSiteDevToolsBootstrapPlugin(
-  vitepressConfig: { vite?: { plugins?: PluginOption[] } },
-  root: string,
-): Promise<void> {
-  const plugin = findPluginByName(
-    vitepressConfig.vite?.plugins,
-    SITE_DEVTOOLS_OPTIONAL_DEPENDENCY_BOOTSTRAP_PLUGIN_NAME,
-  );
-
-  expect(plugin).toBeTruthy();
-  expect(plugin.config).toBeTypeOf('function');
-
-  await plugin.config({
-    root,
-  });
-}
+const themeDirectory = path.resolve(
+  import.meta.dirname,
+  '../../../../../theme',
+);
 
 function writeReactSwcPluginStub(root: string): void {
   const packageDir = path.join(
@@ -129,15 +118,6 @@ function writeReactSwcPluginStub(root: string): void {
     'export default function reactPlugin() { return { name: "mock-react-swc" }; }\n',
     'utf8',
   );
-}
-
-function normalizeAliasReplacements(
-  aliasEntries: { find: string; replacement: string }[] | undefined,
-): { find: string; replacement: string }[] {
-  return (aliasEntries ?? []).map((aliasEntry) => ({
-    ...aliasEntry,
-    replacement: normalizePath(aliasEntry.replacement),
-  }));
 }
 
 async function applyReactDocsIslands(
@@ -193,108 +173,126 @@ describe('createDocsIslands + react adapter', () => {
     }
   });
 
-  it('installs site-devtools fallback aliases when optional enhancement dependencies are missing', async () => {
-    vi.doMock('@docs-islands/utils/general', async (importOriginal) => {
-      const actual =
-        await importOriginal<typeof import('@docs-islands/utils/general')>();
-
-      return {
-        ...actual,
-        pkgExists: vi.fn((moduleName: string) => {
-          if (['prettier', 'vue-json-pretty', 'shiki'].includes(moduleName)) {
-            return false;
-          }
-
-          return true;
-        }),
-      };
-    });
-
-    const vitepressConfig: any = {};
-
-    await applyReactDocsIslands(vitepressConfig, {
-      siteDevtools: {},
-    });
-    const vitepressRoot = fs.mkdtempSync(
-      path.join(os.tmpdir(), 'vitepress-react-site-devtools-'),
-    );
-
-    try {
-      fs.writeFileSync(path.join(vitepressRoot, 'package.json'), '{}', 'utf8');
-      writeReactSwcPluginStub(vitepressRoot);
-      await runSiteDevToolsBootstrapPlugin(vitepressConfig, vitepressRoot);
-
-      const aliasEntries = vitepressConfig.vite?.resolve?.alias as
-        | { find: string; replacement: string }[]
-        | undefined;
-
-      expect(normalizeAliasReplacements(aliasEntries)).toEqual(
-        expect.arrayContaining([
-          {
-            find: 'vue-json-pretty',
-            replacement: expect.stringMatching(
-              /optional-deps\/vue-json-pretty\.ts$/,
-            ),
-          },
-          {
-            find: 'vue-json-pretty/lib/styles.css',
-            replacement: expect.stringMatching(/optional-deps\/empty\.css$/),
-          },
-          {
-            find: 'prettier/standalone',
-            replacement: expect.stringMatching(
-              /optional-deps\/prettier-standalone\.ts$/,
-            ),
-          },
-          {
-            find: 'prettier/plugins/babel',
-            replacement: expect.stringMatching(
-              /optional-deps\/prettier-plugin\.ts$/,
-            ),
-          },
-          {
-            find: 'prettier/plugins/estree',
-            replacement: expect.stringMatching(
-              /optional-deps\/prettier-plugin\.ts$/,
-            ),
-          },
-          {
-            find: 'prettier/plugins/html',
-            replacement: expect.stringMatching(
-              /optional-deps\/prettier-plugin\.ts$/,
-            ),
-          },
-          {
-            find: 'prettier/plugins/markdown',
-            replacement: expect.stringMatching(
-              /optional-deps\/prettier-plugin\.ts$/,
-            ),
-          },
-          {
-            find: 'prettier/plugins/postcss',
-            replacement: expect.stringMatching(
-              /optional-deps\/prettier-plugin\.ts$/,
-            ),
-          },
-          {
-            find: 'prettier/plugins/yaml',
-            replacement: expect.stringMatching(
-              /optional-deps\/prettier-plugin\.ts$/,
-            ),
-          },
-          {
-            find: 'shiki',
-            replacement: expect.stringMatching(/optional-deps\/shiki\.ts$/),
-          },
-        ]),
+  it.each([undefined, {}])(
+    'resolves missing optional peers only for the console with siteDevtools %j',
+    async (siteDevtools) => {
+      vi.doMock('@docs-islands/utils/general', async (importOriginal) => ({
+        ...(await importOriginal<
+          typeof import('@docs-islands/utils/general')
+        >()),
+        pkgExists: () => false,
+      }));
+      const vitepressConfig: UserConfig = {};
+      await applyReactDocsIslands(vitepressConfig, { siteDevtools });
+      const plugin = findPluginByName(
+        vitepressConfig.vite?.plugins,
+        SITE_DEVTOOLS_OPTIONAL_DEPENDENCY_BOOTSTRAP_PLUGIN_NAME,
       );
-    } finally {
-      fs.rmSync(vitepressRoot, {
-        force: true,
-        recursive: true,
+      const server = await createServer({
+        configFile: false,
+        plugins: [plugin],
+        server: { middlewareMode: true, watch: null },
+        optimizeDeps: { noDiscovery: true },
       });
-    }
-  });
+
+      try {
+        const importer = path.join(themeDirectory, 'SiteDevToolsConsole.vue');
+        const fallbacks = {
+          'vue-json-pretty': 'vue-json-pretty.ts',
+          'vue-json-pretty/lib/styles.css': 'empty.css',
+          'prettier/standalone': 'prettier-standalone.ts',
+          'prettier/plugins/babel': 'prettier-plugin.ts',
+          'prettier/plugins/estree': 'prettier-plugin.ts',
+          'prettier/plugins/html': 'prettier-plugin.ts',
+          'prettier/plugins/markdown': 'prettier-plugin.ts',
+          'prettier/plugins/postcss': 'prettier-plugin.ts',
+          'prettier/plugins/yaml': 'prettier-plugin.ts',
+          shiki: 'shiki.ts',
+        };
+        for (const [specifier, file] of Object.entries(fallbacks)) {
+          const resolved = await server.pluginContainer.resolveId(
+            specifier,
+            importer,
+          );
+          expect(resolved?.id).toBe(
+            normalizePath(path.join(themeDirectory, 'optional-deps', file)),
+          );
+        }
+        const siteImport = await server.pluginContainer.resolveId(
+          'shiki',
+          import.meta.filename,
+        );
+        expect(siteImport?.id).not.toContain('optional-deps');
+      } finally {
+        await server.close();
+      }
+    },
+  );
+
+  it.each([undefined, {}])(
+    'builds only the console worker as a module with siteDevtools %j',
+    async (siteDevtools) => {
+      const root = fs.realpathSync(
+        fs.mkdtempSync(path.join(os.tmpdir(), 'docs-islands-workers-')),
+      );
+      const formats: Record<string, string> = {};
+      const config: UserConfig = {
+        vite: {
+          worker: {
+            format: 'iife',
+            plugins: () => [
+              {
+                name: 'record-worker-format',
+                generateBundle({ format }, bundle) {
+                  for (const chunk of Object.values(bundle)) {
+                    if (chunk.type === 'chunk' && chunk.isEntry) {
+                      formats[chunk.name] = format;
+                    }
+                  }
+                },
+              },
+            ],
+          },
+        },
+      };
+
+      try {
+        await applyReactDocsIslands(config, { siteDevtools });
+        const worker = normalizePath(
+          path.relative(
+            root,
+            path.join(themeDirectory, 'site-devtools-source-text.worker.ts'),
+          ),
+        );
+        const input = path.join(root, 'main.js');
+        fs.writeFileSync(
+          input,
+          `new Worker(new URL('${worker}', import.meta.url), {type: 'module'});
+           new Worker(new URL('./site.worker.js', import.meta.url));`,
+        );
+        fs.writeFileSync(path.join(root, 'site.worker.js'), 'postMessage(1)');
+        await build({
+          root,
+          configFile: false,
+          logLevel: 'silent',
+          plugins: [
+            findPluginByName(
+              config.vite?.plugins,
+              SITE_DEVTOOLS_OPTIONAL_DEPENDENCY_BOOTSTRAP_PLUGIN_NAME,
+            ),
+          ],
+          worker: config.vite?.worker,
+          build: { write: false, rollupOptions: { input } },
+        });
+        expect(formats).toEqual({
+          'site-devtools-source-text.worker': 'es',
+          'site.worker': 'iife',
+        });
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('uses the VitePress root as the dependency search base when it is available', async () => {
     vi.doMock('@docs-islands/utils/general', async (importOriginal) => {
@@ -398,7 +396,7 @@ describe('createDocsIslands + react adapter', () => {
     expect(vitepressConfig.siteDevtools.analysis?.buildReports?.models).toEqual(
       [claudeSonnet, doubaoPro],
     );
-    expect(vitepressConfig.vite?.worker?.format).toBe('es');
+    expect(vitepressConfig.vite?.worker?.format).toBeUndefined();
     expect(
       findPluginByName(
         vitepressConfig.vite?.plugins,
@@ -465,7 +463,7 @@ describe('createDocsIslands + react adapter', () => {
 
   it('does not intercept __docs-islands/debug-ai in dev and still serves __docs-islands/debug-source', async () => {
     const vitepressConfig: any = {
-      base: '/docs/',
+      base: '/draft/',
     };
 
     await applyReactDocsIslands(vitepressConfig, {
@@ -492,6 +490,7 @@ describe('createDocsIslands + react adapter', () => {
       | undefined;
 
     plugin.configureServer({
+      config: { base: '/docs/' },
       middlewares: {
         use(handler: typeof middleware) {
           middleware = handler;

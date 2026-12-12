@@ -143,6 +143,8 @@ Then the page will render this result:
 
 ## 5. Verify the First Integration
 
+If your site lives in `docs/`, run `pnpm exec vitepress build docs` from the project root. VitePress writes the site and its island assets to `docs/.vitepress/dist/` by default. To publish under `/book/` from a different directory, run `pnpm exec vitepress build docs --base /book/ --outDir release`. This writes to `release/` in the current directory. Island scripts and page metadata use the same deployment prefix as VitePress, including settings inherited through `extends`.
+
 Use `ssr:only` first and confirm the whole chain is working: the page should build successfully, the Markdown component tag should be recognized, and the component output should appear as stable static content. Only move to `client:load` or `client:visible` when the component actually needs interaction. If the first pass already looks wrong, start with [Troubleshooting](./troubleshooting.md).
 
 ## Optional: Mount `Site DevTools` in the Same Pass
@@ -157,8 +159,6 @@ import DefaultTheme from 'vitepress/theme';
 import SiteDevToolsLayout from './SiteDevToolsLayout.vue';
 import { reactClient } from '@docs-islands/vitepress/adapters/react/client';
 import '@docs-islands/vitepress/devtools/client/style.css';
-// Optional: only import this when vue-json-pretty is installed.
-import 'vue-json-pretty/lib/styles.css';
 
 const theme: Theme = {
   extends: DefaultTheme,
@@ -182,6 +182,8 @@ import DefaultTheme from 'vitepress/theme';
   <SiteDevToolsConsole />
 </template>
 ```
+
+The plugin builds the console's preview workers as ES modules and keeps your site's worker format. You can use the console without configuring `siteDevtools` or installing the [optional UI dependencies](../options/site-devtools/index.md#optional-ui-dependencies). If you install `vue-json-pretty`, add `import 'vue-json-pretty/lib/styles.css'` to your theme entry.
 
 ### Turn It On
 

@@ -3,13 +3,11 @@ import type { PluginOption } from 'vite';
 import { resolveSiteDevToolsPath } from './shared';
 
 export interface SiteDevToolsVitePluginOptions {
-  base: string;
   enabled: boolean;
   pluginName: string;
 }
 
 export function getSiteDevToolsVitePlugins({
-  base,
   enabled,
   pluginName,
 }: SiteDevToolsVitePluginOptions): PluginOption[] {
@@ -31,7 +29,7 @@ export function getSiteDevToolsVitePlugins({
 
           const requestUrl = new URL(req.url, 'http://docs-islands.local');
           const debugSourcePath = resolveSiteDevToolsPath(
-            base,
+            server.config.base,
             '__docs-islands/debug-source',
           );
 

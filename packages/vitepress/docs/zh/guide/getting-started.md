@@ -143,6 +143,8 @@ export default function CounterCard() {
 
 ## 5. 验证第一次接入
 
+如果站点位于 `docs/`，请在项目根目录运行 `pnpm exec vitepress build docs`。VitePress 默认将站点和组件资源写入 `docs/.vitepress/dist/`。如果要将站点部署到 `/book/` 并更换输出目录，请运行 `pnpm exec vitepress build docs --base /book/ --outDir release`。构建结果会写入当前目录下的 `release/`。组件脚本和页面元数据与 VitePress 使用相同的部署前缀，也会采用通过 `extends` 继承的配置。
+
 先用 `ssr:only` 验证整条链路是否打通：页面应能正常构建，Markdown 里的组件标签不会被忽略，组件输出会和普通静态内容一起稳定出现。只有在组件确实需要交互时，再改成 `client:load` 或 `client:visible`。如果一开始就有异常，先看 [排障](./troubleshooting.md)。
 
 ## 可选：把 `Site DevTools` 一起接上
@@ -157,8 +159,6 @@ import DefaultTheme from 'vitepress/theme';
 import SiteDevToolsLayout from './SiteDevToolsLayout.vue';
 import { reactClient } from '@docs-islands/vitepress/adapters/react/client';
 import '@docs-islands/vitepress/devtools/client/style.css';
-// 可选：只有安装了 vue-json-pretty 才需要引入。
-import 'vue-json-pretty/lib/styles.css';
 
 const theme: Theme = {
   extends: DefaultTheme,
@@ -182,6 +182,8 @@ import DefaultTheme from 'vitepress/theme';
   <SiteDevToolsConsole />
 </template>
 ```
+
+插件将控制台的预览 Worker 构建为 ES 模块，站点自己的 Worker 保留原有格式。使用控制台无需配置 `siteDevtools`，也无需安装[可选 UI 依赖](../options/site-devtools/index.md#可选-ui-依赖)。如果安装了 `vue-json-pretty`，请在主题入口添加 `import 'vue-json-pretty/lib/styles.css'`。
 
 ### 开启方式
 

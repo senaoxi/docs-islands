@@ -1,5 +1,14 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'pathe';
+import { resolveConfig as resolveViteConfig } from 'vite';
+import {
+  resolveConfig as resolveVitePressConfig,
+  type UserConfig,
+} from 'vitepress';
 import { describe, expect, it } from 'vitest';
 import { claude, doubao } from '../../../shared/site-devtools-models';
+import { applyRenderingIntegrationPlugin } from '../integration-plugin';
 import { resolveConfig } from '../resolve-config';
 
 const resolveBuildReportsTestPage = () => false as const;
@@ -36,6 +45,62 @@ const createResolvedIdentity = (label: string, isDefault: boolean) => {
 };
 
 describe('resolveConfig', () => {
+  it('uses the resolved VitePress site for build hooks and client constants', async () => {
+    const workspace = await mkdtemp(join(tmpdir(), 'docs-islands-site-'));
+    const root = join(workspace, 'web/help');
+    const config: UserConfig = { base: '/dev/', outDir: 'blog' };
+    const { siteConfig } = applyRenderingIntegrationPlugin(config, {
+      createContext: (context) => context,
+      loggerScopeId: 'site-config-test',
+      vitePlugins: () => [],
+    });
+
+    try {
+      await mkdir(join(root, '.vitepress'), { recursive: true });
+      await mkdir(join(root, 'content'));
+      await writeFile(
+        join(root, '.vitepress/config.mjs'),
+        `export default { extends: { srcDir: 'content', cleanUrls: true, assetsDir: 'static' } }`,
+      );
+      const host = await resolveVitePressConfig(root, 'build', 'production');
+      host.site.base = '/public/book/';
+      host.outDir = join(workspace, 'publish');
+      host.mpa = true;
+      const vite = await resolveViteConfig(
+        {
+          ...config.vite,
+          configFile: false,
+          root: host.srcDir,
+          build: { ssr: true, outDir: host.tempDir },
+          vitepress: host,
+        },
+        'build',
+      );
+
+      expect(siteConfig).toMatchObject({
+        root,
+        srcDir: join(root, 'content'),
+        publicDir: join(root, 'content/public'),
+        cacheDir: join(root, '.vitepress/cache'),
+        outDir: join(workspace, 'publish'),
+        assetsDir: 'static',
+        base: '/public/book/',
+        cleanUrls: true,
+        mpa: true,
+      });
+      expect(siteConfig.wrapBaseUrl('/static/entry.js')).toBe(
+        '/public/book/static/entry.js',
+      );
+      expect(vite.define).toMatchObject({
+        __BASE__: JSON.stringify('/public/book/'),
+        __CLEAN_URLS__: 'true',
+      });
+    } finally {
+      delete (globalThis as { VITEPRESS_CONFIG?: unknown }).VITEPRESS_CONFIG;
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
   it('normalizes siteDevtools.analysis config in the resolved config object', () => {
     const claudeUS = claude.provider({
       apiKey: 'claude-key',

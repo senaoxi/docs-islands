@@ -6,11 +6,8 @@ import {
   SupportUIFramework,
   type SupportUIFrameworkType,
 } from '../constants/adapters';
-import {
-  SITE_DEVTOOLS_OPTIONAL_DEPENDENCY_BOOTSTRAP_PLUGIN_NAME,
-  SITE_DEVTOOLS_SOURCE_PLUGIN_NAME,
-} from '../constants/core/plugin-names';
-import { applySiteDevToolsOptionalDependencyFallbacks } from '../site-devtools/optional-dependencies';
+import { SITE_DEVTOOLS_SOURCE_PLUGIN_NAME } from '../constants/core/plugin-names';
+import { createSiteDevToolsBuildPlugin } from '../site-devtools/optional-dependencies';
 import { getSiteDevToolsVitePlugins } from '../site-devtools/vite-plugin-site-devtools';
 import type {
   DocsIslandsResolvedUserConfig,
@@ -21,7 +18,6 @@ import {
   applyDocsIslandsViteBaseConfig,
   assertCanApplyDocsIslandsLoggerScope,
 } from './config';
-import { resolveCurrentDependencyResolutionBase } from './dependency-resolution';
 import { ensureVitepressViteConfig } from './integration-plugin';
 import { resolveConfig } from './resolve-config';
 
@@ -100,45 +96,19 @@ function hasVitePluginNamed(
   return false;
 }
 
-function getSiteDevToolsOrchestrationPlugins(
-  vitepressConfig: UserConfig<DefaultTheme.Config>,
-  resolvedUserConfig: DocsIslandsResolvedUserConfig,
-): PluginOption[] {
-  if (!resolvedUserConfig.siteDevtoolsEnabled) {
-    return [];
-  }
-
-  const siteConfig = resolveConfig(vitepressConfig);
-
-  return [
-    {
-      name: SITE_DEVTOOLS_OPTIONAL_DEPENDENCY_BOOTSTRAP_PLUGIN_NAME,
-      enforce: 'pre',
-      config(config) {
-        applySiteDevToolsOptionalDependencyFallbacks(
-          vitepressConfig,
-          resolveCurrentDependencyResolutionBase(config.root),
-        );
-      },
-    },
-    ...getSiteDevToolsVitePlugins({
-      base: siteConfig.base,
-      enabled: true,
-      pluginName: SITE_DEVTOOLS_SOURCE_PLUGIN_NAME,
-    }),
-  ];
-}
-
 function applySiteDevToolsOrchestration(
   vitepressConfig: UserConfig<DefaultTheme.Config>,
   resolvedUserConfig: DocsIslandsResolvedUserConfig,
 ): void {
   const viteConfig = ensureVitepressViteConfig(vitepressConfig);
 
-  for (const plugin of getSiteDevToolsOrchestrationPlugins(
-    vitepressConfig,
-    resolvedUserConfig,
-  )) {
+  for (const plugin of [
+    createSiteDevToolsBuildPlugin(),
+    ...getSiteDevToolsVitePlugins({
+      enabled: resolvedUserConfig.siteDevtoolsEnabled,
+      pluginName: SITE_DEVTOOLS_SOURCE_PLUGIN_NAME,
+    }),
+  ]) {
     if (
       !Array.isArray(plugin) &&
       plugin &&

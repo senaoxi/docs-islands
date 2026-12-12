@@ -5,6 +5,7 @@ import type { DefaultTheme, UserConfig } from 'vitepress';
 import {
   FRAMEWORK_MARKDOWN_TRANSFORM_PLUGIN_NAME,
   INLINE_PAGE_RESOLUTION_PLUGIN_NAME,
+  SITE_CONFIG_PLUGIN_NAME,
 } from '../constants/core/plugin-names';
 import {
   createRenderingFrameworkMarkdownTransformPlugin,
@@ -16,7 +17,7 @@ import {
   createRenderingModuleResolution,
   type RenderingModuleResolution,
 } from './module-resolution';
-import { resolveConfig } from './resolve-config';
+import { getSiteDefines, resolveConfig } from './resolve-config';
 
 export interface RenderingIntegrationPluginContext {
   frameworkParserManager: RenderingFrameworkParserManager;
@@ -135,7 +136,7 @@ function getOrCreateRenderingIntegrationContext(
   const cachedContext = renderingIntegrationContextCache.get(vitepressConfig);
 
   if (cachedContext && cachedContext.loggerScopeId === loggerScopeId) {
-    cachedContext.siteConfig = resolveConfig(vitepressConfig);
+    Object.assign(cachedContext.siteConfig, resolveConfig(vitepressConfig));
     return cachedContext;
   }
 
@@ -163,6 +164,20 @@ export function applyRenderingIntegrationPlugin<
   const context = plugin.createContext(baseContext);
 
   const viteConfig = ensureVitepressViteConfig(vitepressConfig);
+  if (!hasVitePluginNamed(viteConfig.plugins, SITE_CONFIG_PLUGIN_NAME)) {
+    viteConfig.plugins!.push({
+      name: SITE_CONFIG_PLUGIN_NAME,
+      enforce: 'post',
+      config({ vitepress }) {
+        if (!vitepress) return null;
+        Object.assign(
+          baseContext.siteConfig,
+          resolveConfig(vitepressConfig, vitepress),
+        );
+        return { define: getSiteDefines(baseContext.siteConfig) };
+      },
+    });
+  }
   if (
     !hasVitePluginNamed(viteConfig.plugins, INLINE_PAGE_RESOLUTION_PLUGIN_NAME)
   ) {
