@@ -20,6 +20,27 @@ describe('page metafile manifest helpers', () => {
     );
   });
 
+  it('maps encoded public URLs to the exact file after a single decode', () => {
+    const pathname = '/中文/two words';
+    const artifacts = createPageMetafileArtifacts({
+      assetsDir: 'assets',
+      pageMetafiles: {
+        [pathname]: {
+          cssBundlePaths: [],
+          loaderScript: '/assets/loader.js',
+          modulePreloads: [],
+          ssrInjectScript: '',
+        },
+      },
+      wrapBaseUrl: (value) => `/docs${value}`,
+    });
+    const url = artifacts.manifest.payload.pages[pathname]!.file;
+    expect(url).toContain('%E4%B8%AD%E6%96%87/two%20words.');
+    expect(decodeURIComponent(url)).toBe(
+      `/docs/assets/${artifacts.pages[0]!.filePath}`,
+    );
+  });
+
   it('emits a hashed manifest plus hashed per-page metafiles', () => {
     const artifacts = createPageMetafileArtifacts({
       assetsDir: 'assets',

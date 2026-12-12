@@ -61,6 +61,7 @@ describe('framework-build page metafile references', () => {
         pageId: '/core-concepts',
         pageResolver,
         srcDir: 'packages/vitepress/docs',
+        wrapBaseUrl: (path) => `/docs-islands/vitepress${path}`,
       }),
     ).toEqual({
       filePath: expect.stringMatching(

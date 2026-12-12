@@ -1,6 +1,6 @@
 import { createElapsedTimer } from 'logaria/helper';
 import { execFileSync } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test } from 'vitest';
 import {
@@ -98,17 +98,18 @@ export default theme;
     'utf8',
   );
 
-  await writeFile(
-    path.join(fixtureDir, 'index.md'),
-    `# MPA Dist Smoke
+  const article = `# MPA Dist Smoke
 
 <script lang="react">
   import Counter from './components/react/Counter.tsx';
 </script>
 
 <Counter client:load />
-`,
-    'utf8',
+`;
+  await Promise.all(
+    ['index.md', 'article.md'].map((name) =>
+      writeFile(path.join(fixtureDir, name), article, 'utf8'),
+    ),
   );
 }
 
@@ -153,6 +154,9 @@ test('MPA dist integration bundle resolves and imports cleanly', async () => {
     });
 
     const outDir = path.join(fixture.fixtureDir, '.vitepress', 'dist');
+    const article = await readFile(path.join(outDir, 'article.html'), 'utf8');
+    expect(article).toContain('data-testid="mpa-integration-counter"');
+    expect(article).toContain('unified-loader.');
     const integrationScripts = collectMpaIntegrationScripts(outDir);
 
     await importMpaIntegrationScripts(outDir, integrationScripts);

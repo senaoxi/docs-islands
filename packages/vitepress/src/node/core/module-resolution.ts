@@ -85,10 +85,6 @@ class DefaultRenderingStaticPageResolver
     }
 
     let cleanedId = cleanUrl(id);
-    if (!cleanedId.endsWith('.md')) {
-      cleanedId = stripBaseFromPathname(cleanedId, this.base);
-    }
-
     if (!isAbsolute(cleanedId)) {
       cleanedId =
         cleanedId.startsWith('.') && importer

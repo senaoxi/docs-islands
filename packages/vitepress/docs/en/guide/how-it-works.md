@@ -16,6 +16,12 @@
 
 This keeps the static-site shape intact and moves rendering decisions to the component boundary instead of introducing a separate frontend application for the whole page.
 
+### Building and deploying pages
+
+The default `cleanUrls: false` works for both `index.md` and regular articles. A deployment prefix such as `/manual/` belongs in `base`, not in source paths. For example, `manual/page.md` then appears at `/manual/manual/page.html`. Standalone HTML in `public/` is copied without island metadata.
+
+Set your VitePress hooks **before** calling `apply`. A `transformHtml` hook that returns nothing preserves the input. Your `buildEnd` hook runs after the island assets and page metadata are written. A rejected hook fails the build.
+
 ### Why `spa:sync-render` Exists
 
 `VitePress` ships static HTML on the first visit. During `SPA` route changes, the main `Vue` content updates synchronously, while the HTML, `CSS`, and hydration resources for non-`Vue` components often arrive later. The default behavior is still correct, but it can leave a noticeable gap where the page content has changed and the component has not fully landed yet.

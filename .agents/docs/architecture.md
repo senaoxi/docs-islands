@@ -158,6 +158,10 @@ The current supported framework set contains only React. The current adapter sou
 
 The adapter contract and array-based orchestration provide an extension point. They do not establish that multiple UI frameworks are currently implemented or that additional adapters are planned.
 
+### VitePress page output
+
+The [integration plugin](../../packages/vitepress/src/node/core/integration-plugin.ts) updates the shared site configuration from VitePress after CLI and inherited settings resolve. Build hooks convert the rewritten Markdown name to a public URL with the configured suffix and base. The [resolver](../../packages/vitepress/src/node/core/module-resolution.ts) strips the base once. Page metadata uses a URL-encoded public path and a decoded filesystem path. Only HTML paths seen by `transformHtml` receive the manifest, including Markdown pages with no islands. This keeps unrelated files copied from `public/` intact. A void HTML transform preserves the input. The original `buildEnd` runs after asset finalization and can fail the build.
+
 ## Logaria boundary
 
 Logaria does not depend on `@docs-islands/core` in its manifest or source imports.

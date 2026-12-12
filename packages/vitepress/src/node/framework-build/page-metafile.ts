@@ -85,25 +85,6 @@ const stripInjectedPageMetafileReferences = (html: string): string =>
       '',
     );
 
-const collectHtmlFilePaths = (directoryPath: string): string[] => {
-  const htmlFilePaths: string[] = [];
-
-  for (const entry of fs.readdirSync(directoryPath, { withFileTypes: true })) {
-    const entryPath = join(directoryPath, entry.name);
-
-    if (entry.isDirectory()) {
-      htmlFilePaths.push(...collectHtmlFilePaths(entryPath));
-      continue;
-    }
-
-    if (entry.isFile() && entry.name.endsWith('.html')) {
-      htmlFilePaths.push(entryPath);
-    }
-  }
-
-  return htmlFilePaths;
-};
-
 export const createPageMetafileReferenceTags = ({
   currentPagePublicPath,
   indexPublicPath,
@@ -130,11 +111,13 @@ export const resolveSiteDevToolsBuildReportPageContext = ({
   pageId,
   pageResolver,
   srcDir,
+  wrapBaseUrl,
 }: {
   cleanUrls: boolean;
   pageId: string;
   pageResolver?: RenderingStaticPageResolver | null;
   srcDir: string;
+  wrapBaseUrl: (path: string) => string;
 }): SiteDevToolsAiBuildReportsPageContext => {
   const fallbackPagePath = getPagePathByPathname(pageId, cleanUrls).replace(
     /^\/+/,
@@ -144,7 +127,9 @@ export const resolveSiteDevToolsBuildReportPageContext = ({
 
   if (pageResolver) {
     try {
-      filePath = normalizePath(pageResolver.urlToDocumentPath(pageId));
+      filePath = normalizePath(
+        pageResolver.urlToDocumentPath(wrapBaseUrl(pageId)),
+      );
     } catch {
       // Fall back to the route-derived page path when rewrites are unavailable.
     }
@@ -185,7 +170,7 @@ export const createPageMetafileArtifacts = ({
 
     pageAssets.push({
       content: pageContent,
-      filePath: pageFilePath,
+      filePath: decodeURIComponent(pageFilePath),
       pathname,
       publicPath: wrapBaseUrl(join('/', assetsDir, pageFilePath)),
     });
@@ -230,12 +215,14 @@ export const injectPageMetafileReferences = ({
   currentPagePublicPathByHtmlPath,
   indexPublicPath,
   outDir,
+  renderedHtmlPaths,
 }: {
   currentPagePublicPathByHtmlPath: Map<string, string>;
   indexPublicPath: string;
   outDir: string;
+  renderedHtmlPaths: ReadonlySet<string>;
 }): void => {
-  for (const htmlFilePath of collectHtmlFilePaths(outDir)) {
+  for (const htmlFilePath of renderedHtmlPaths) {
     const relativeHtmlPath = relative(outDir, htmlFilePath).replaceAll(
       '\\',
       '/',

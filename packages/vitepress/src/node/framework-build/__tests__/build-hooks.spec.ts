@@ -9,7 +9,12 @@ import {
 } from '@docs-islands/core/node/render-controller';
 import { RENDER_STRATEGY_CONSTANTS } from '@docs-islands/core/shared/constants/render-strategy';
 import { resetScopedLoggerConfig, setScopedLoggerConfig } from 'logaria/core';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'pathe';
+import type { SiteConfig, UserConfig } from 'vitepress';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRenderingModuleResolution } from '../../core/module-resolution';
 import type { UIFrameworkBuildAdapter } from '../adapter';
 import { registerUIFrameworkBuildHooks } from '../build-hooks';
 
@@ -24,6 +29,13 @@ vi.mock('../bundleUIComponentsForSSR', () => ({
 
 vi.mock('../bundleUIComponentsForBrowser', () => ({
   bundleUIComponentsForBrowser: mocks.bundleBrowser,
+}));
+
+vi.mock('../shared-client-runtime', () => ({
+  getSharedClientRuntimeMetafile: async () => ({
+    content: 'export {}',
+    fileName: 'shared.js',
+  }),
 }));
 
 const TEST_LOGGER_SCOPE_ID = 'build-hooks-test-scope';
@@ -128,6 +140,142 @@ afterEach(() => {
 });
 
 describe('registerUIFrameworkBuildHooks', () => {
+  it.each([
+    ['guide/page.md', '/', false],
+    ['guide/page.md', '/guide/', true],
+    ['guide/index.md', '/guide/', false],
+  ] as const)(
+    'renders %s under %s with cleanUrls=%s',
+    async (page, base, cleanUrls) => {
+      const config = createConfig();
+      config.base = base;
+      config.cleanUrls = cleanUrls;
+      config.wrapBaseUrl = (path) => join(base, path);
+      const site: UserConfig = {};
+      const source = 'guide/page.md';
+      const siteConfig = {
+        pages: [source],
+        rewrites: { inv: { [page]: source }, map: { [source]: page } },
+        site: { base, cleanUrls },
+        srcDir: config.srcDir,
+      };
+      registerUIFrameworkBuildHooks(
+        site,
+        config,
+        createRenderingModuleResolution(() => TEST_LOGGER_SCOPE_ID),
+        createRenderController(),
+        {
+          adapter: createAdapter(),
+          loggerScopeId: TEST_LOGGER_SCOPE_ID,
+          siteDevtoolsEnabled: false,
+        },
+      );
+      mocks.bundleSSR.mockResolvedValue({
+        renderedComponents: new Map([
+          ['demo-render-id', '<button>Ready</button>'],
+        ]),
+      });
+      mocks.bundleBrowser.mockResolvedValue({
+        buildMetrics: { components: [], loader: null, ssrInject: null },
+        cssBundlePaths: [],
+        loaderScript: '/assets/loader.js',
+        modulePreloads: [],
+      });
+      const output = await site.transformHtml!(
+        createHtml('client:load'),
+        htmlId,
+        {
+          page,
+          siteConfig,
+        } as never,
+      );
+      expect(output).toContain('<button>Ready</button>');
+      expect(output).toContain(`src="${base}assets/loader.js"`);
+    },
+  );
+
+  it('preserves HTML on a void transform and awaits the original build check after emitting assets', async ({
+    onTestFinished,
+  }) => {
+    const config = createConfig();
+    config.outDir = fs.mkdtempSync(join(tmpdir(), 'islands-build-'));
+    onTestFinished(() =>
+      fs.rmSync(config.outDir, { recursive: true, force: true }),
+    );
+    const siteConfig = { outDir: config.outDir } as SiteConfig;
+    const htmlPath = join(config.outDir, 'index.html');
+    const publicPath = join(config.outDir, 'demo.html');
+    const demo = '<!doctype html><title>Demo</title>';
+    const site: UserConfig = {
+      transformHtml: async () => {},
+      async buildEnd(resolved) {
+        const html = await fs.promises.readFile(
+          join(resolved.outDir, 'index.html'),
+          'utf8',
+        );
+        expect(html).toContain('page-metafiles/manifest.');
+        expect(fs.readFileSync(publicPath, 'utf8')).toBe(demo);
+        throw new Error('failed site check');
+      },
+    };
+    const controller = new RenderController<PageBuildMetrics>();
+    controller.setPageMetafile('guide/page.md', {
+      cssBundlePaths: [],
+      loaderScript: '/assets/loader.js',
+      modulePreloads: [],
+      ssrInjectScript: '',
+    });
+    registerUIFrameworkBuildHooks(
+      site,
+      config,
+      createResolution(),
+      controller,
+      {
+        adapter: createAdapter(),
+        loggerScopeId: TEST_LOGGER_SCOPE_ID,
+        siteDevtoolsEnabled: false,
+      },
+    );
+    const html =
+      '<!DOCTYPE html><html><head></head><body>Original</body></html>';
+    const transformed = await site.transformHtml!(html, htmlPath, {
+      page: 'index.md',
+      siteConfig,
+    } as never);
+    expect(transformed).toBe(html);
+    fs.writeFileSync(htmlPath, html);
+    fs.writeFileSync(publicPath, demo);
+    await expect(site.buildEnd!(siteConfig)).rejects.toThrow(
+      'failed site check',
+    );
+  });
+
+  it('finishes a Markdown-only MPA without an existing chunks directory', async ({
+    onTestFinished,
+  }) => {
+    const config = createConfig();
+    config.mpa = true;
+    config.outDir = fs.mkdtempSync(join(tmpdir(), 'islands-mpa-'));
+    onTestFinished(() =>
+      fs.rmSync(config.outDir, { recursive: true, force: true }),
+    );
+    const site: UserConfig = {};
+    registerUIFrameworkBuildHooks(
+      site,
+      config,
+      createResolution(),
+      new RenderController(),
+      {
+        adapter: createAdapter(),
+        loggerScopeId: TEST_LOGGER_SCOPE_ID,
+        siteDevtoolsEnabled: false,
+      },
+    );
+    await expect(
+      site.buildEnd!({ outDir: config.outDir } as SiteConfig),
+    ).resolves.toBeUndefined();
+  });
+
   it('rethrows SSR bundle failures from transformHtml', async () => {
     mocks.bundleSSR.mockRejectedValueOnce(new Error('ssr exploded'));
 

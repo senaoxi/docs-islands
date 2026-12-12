@@ -158,6 +158,10 @@ VitePress 的 Rolldown 配置将声明的 runtime dependencies 和 peer dependen
 
 Adapter contract 与基于数组的编排提供了扩展点，但不能据此认定当前已经实现多个 UI 框架，或已有新增 adapter 的计划。
 
+### VitePress 页面输出
+
+[集成插件](../../../packages/vitepress/src/node/core/integration-plugin.ts) 在 VitePress 解析完 CLI 参数和继承设置后更新共享站点配置。构建钩子按配置的后缀和 base 将改写后的 Markdown 名称转换为公开 URL。[解析器](../../../packages/vitepress/src/node/core/module-resolution.ts) 只移除一次 base。页面元数据的公开地址使用 URL 编码，磁盘路径使用解码后的名称。只有经过 `transformHtml` 的 HTML 文件才会注入清单，其中包括不含孤岛的 Markdown 页面。这样从 `public/` 复制的独立文件不会被改写。HTML 转换钩子没有返回值时保留输入。原有的 `buildEnd` 在资源写完后执行，可以使构建失败。
+
 ## Logaria 边界
 
 Logaria 的 manifest 和源码 imports 均不依赖 `@docs-islands/core`。

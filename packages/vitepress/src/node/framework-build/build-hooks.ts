@@ -374,15 +374,16 @@ export function registerUIFrameworkBuildHooks(
     siteDevtoolsEnabled,
   } = options;
   const { framework } = adapter;
-  const { assetsDir, mpa, srcDir, wrapBaseUrl } = config;
+  const renderedHtmlPaths = new Set<string>();
   let pageResolver: RenderingStaticPageResolver | null = null;
 
-  const preHtmlTransform = vitepressConfig.transformHtml?.bind(vitepressConfig);
+  const { buildEnd, transformHtml } = vitepressConfig;
   /**
    * Preload framework runtimes plus the shared client runtime so the page can begin
    * resolving adapter-wide dependencies before the actual per-page loader executes.
    */
   const injectFrameworkModulePreload = async ($: CheerioAPI) => {
+    const { assetsDir, wrapBaseUrl } = config;
     const { fileName } = await getSharedClientRuntimeMetafile(loggerScopeId);
     const frameworkModulePreloads =
       (await adapter.buildModulePreloadPaths?.({
@@ -410,24 +411,24 @@ export function registerUIFrameworkBuildHooks(
   // Complex HTML transformation hook that coordinates SSR integration and metrics collection
   // eslint-disable-next-line complexity
   vitepressConfig.transformHtml = async (html, id, ctx) => {
-    const pendingResolvedId = join('/', ctx.page.replace('.md', ''));
+    const { cleanUrls, mpa, srcDir, wrapBaseUrl } = config;
     const Logger = getVitePressGroupLogger(
       VITEPRESS_BUILD_LOG_GROUPS.frameworkBuildTransformHtml,
       loggerScopeId,
     );
-    const transformedHtml = preHtmlTransform
-      ? await Promise.resolve(preHtmlTransform(html, id, ctx))
-      : html;
-    const $ = load(transformedHtml ? transformedHtml.toString() : '');
+    const source =
+      (await transformHtml?.call(ctx.siteConfig, html, id, ctx)) || html;
+    renderedHtmlPaths.add(id);
+    const $ = load(source);
 
     if (!pageResolver) {
       pageResolver = resolution.createStaticResolver(ctx.siteConfig);
     }
-    const resolvedId =
-      pageResolver.resolvePagePathToDocumentModuleId(pendingResolvedId) ||
-      pendingResolvedId;
+    const pageUrl = wrapBaseUrl(getPathnameByPagePath(ctx.page, cleanUrls));
+    const resolvedId = pageResolver.resolvePagePathToDocumentModuleId(pageUrl);
 
     if (
+      !resolvedId ||
       !renderController.hasCompilationContainerByMarkdownModuleId(
         framework,
         resolvedId,
@@ -645,7 +646,7 @@ export function registerUIFrameworkBuildHooks(
     return $.html();
   };
 
-  vitepressConfig.buildEnd = async () => {
+  vitepressConfig.buildEnd = async (siteConfig) => {
     const buildFinalizeElapsed = createElapsedTimer();
     const {
       assetsDir,
@@ -655,6 +656,7 @@ export function registerUIFrameworkBuildHooks(
       root,
       siteDevtools,
       srcDir,
+      wrapBaseUrl,
     } = config;
     const metafileDir = join(outDir, assetsDir);
     const Logger = getVitePressGroupLogger(
@@ -664,6 +666,7 @@ export function registerUIFrameworkBuildHooks(
     const { content, fileName } =
       await getSharedClientRuntimeMetafile(loggerScopeId);
     const clientRuntimeFilePath = join(metafileDir, `chunks/${fileName}`);
+    fs.mkdirSync(dirname(clientRuntimeFilePath), { recursive: true });
     fs.writeFileSync(clientRuntimeFilePath, content);
     let pageMetafileReferences: {
       currentPagePublicPathByHtmlPath: Map<string, string>;
@@ -682,6 +685,7 @@ export function registerUIFrameworkBuildHooks(
           pageId,
           pageResolver,
           srcDir,
+          wrapBaseUrl,
         }),
       ]),
     );
@@ -784,6 +788,7 @@ export function registerUIFrameworkBuildHooks(
       injectPageMetafileReferences({
         ...pageMetafileReferences,
         outDir,
+        renderedHtmlPaths,
       });
 
       Logger.success(
@@ -791,5 +796,7 @@ export function registerUIFrameworkBuildHooks(
         buildFinalizeElapsed(),
       );
     }
+    renderedHtmlPaths.clear();
+    await buildEnd?.call(siteConfig, siteConfig);
   };
 }

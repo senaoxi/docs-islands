@@ -22,6 +22,7 @@
 | VitePress 集成标识   | [intent.md](./intent.md#vitepress-集成标识方向)               | 已采纳的子项目几何、紫色主色、package 范围、保留的主标与本地采用                      |
 | VitePress 集成落地页 | [architecture.md](./architecture.md#vitepress-集成落地页展示) | 自动辅助 vi、保留日志、Sunset 完整帧序列、CSS 触发返程、慢速思考循环及语言／base 路由 |
 | VitePress 集成文章   | [architecture.md](./architecture.md#vitepress-集成文章主题)   | 局部紫色阅读 tokens、Markdown 归属、表格溢出、移动键盘行为、保留的 islands 及验证边界 |
+| VitePress 页面输出   | [architecture.md](./architecture.md#vitepress-页面输出)       | 页面路径、钩子组合、脚本版本与页面生命周期                                            |
 | Logaria 策略         | [architecture.md](./architecture.md#日志策略与生命周期)       | 打包器注入、预设合并和运行时作用域归属                                                |
 | 文档合并与发布       | [technology-stack.md](./technology-stack.md#任务编排)         | 合并失败、预发布渠道和仓库选择                                                        |
 | Package 文档侧栏     | [architecture.md](./architecture.md#package-文档侧栏)         | 一致的行尺寸与分组间距、紫色／蓝色标识、焦点与强制对比度、移动点击区域及原生交互检查  |

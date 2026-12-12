@@ -483,7 +483,7 @@ export class SiteDevToolsBuildDataStore {
     const filePath = resolveSiteDevToolsBuildOutputAssetPath({
       assetsDir: this.assetsDir,
       outDir: this.outDir,
-      publicPath: manifestEntry.file,
+      publicPath: decodeURI(manifestEntry.file),
     });
 
     if (!fs.existsSync(filePath)) {

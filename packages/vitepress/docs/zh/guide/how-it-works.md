@@ -16,6 +16,12 @@
 
 这种设计保留了静态站点的结构，也让渲染策略停留在组件级，而不是把整页改成单独的前端应用。
 
+### 构建和部署页面
+
+默认的 `cleanUrls: false` 同时适用于 `index.md` 和普通文章。把部署前缀写到 `base` 中，不必给源码路径再加前缀。例如，设置 `base: '/manual/'` 后，`manual/page.md` 的访问地址为 `/manual/manual/page.html`。构建会原样复制 `public/` 中的独立 HTML，不会注入孤岛元数据。
+
+请在调用 `apply` **之前**配置 VitePress 钩子。`transformHtml` 不返回内容时会保留输入的 HTML。集成写完孤岛资源和页面元数据之后，才会调用你的 `buildEnd`。钩子抛出错误或返回被拒绝的 Promise 时，构建会失败。
+
 ### 为什么需要 `spa:sync-render`
 
 `VitePress` 在首次访问时直接交付静态 HTML；发生 `SPA` 路由切换时，`Vue` 主体内容的更新是同步完成的，而非 `Vue` 组件对应的 HTML、`CSS` 和 hydration 资源往往稍后才到位。默认行为能够保证最终结果正确，但切页过程中可能看到组件晚于正文出现，或者先出现无样式内容。
