@@ -19,6 +19,8 @@ import {
 
 declare const __BASE__: string | undefined;
 
+type PageLoader = (pageId: string) => void;
+
 interface ComponentSubscription {
   reject: (error: Error) => void;
   resolve: (value: boolean) => void;
@@ -61,10 +63,12 @@ export class DocsComponentManager<TComponent, TBuildMetrics = unknown> {
     string,
     Promise<PageMetafile<TBuildMetrics> | null>
   >();
+  private readonly pageLoaders = new Map<string, Set<string> | PageLoader>();
   private readonly subscriptions = new Map<string, ComponentSubscription[]>();
   private readonly runtimeSubscriptions: RuntimeSubscription[] = [];
   private readonly Logger;
   private isInitialized = false;
+  private initialPageId?: string;
   private readonly options: DocsComponentManagerOptions<TBuildMetrics>;
   private pageMetafile: Record<string, PageMetafile<TBuildMetrics>> = {};
   private pageMetafileBuildId: string | null = null;
@@ -444,9 +448,10 @@ export class DocsComponentManager<TComponent, TBuildMetrics = unknown> {
      * Framework adapters stay responsible for "when to render", but the shared manager owns
      * "what assets and component metadata must be ready before rendering can succeed".
      */
+    this.initialPageId = initializeOptions.currentPageId;
     if (initializeOptions.mode === 'prod' && !initializeOptions.mpa) {
       const currentPageId =
-        initializeOptions.currentPageId ?? this.options.getCurrentPageId();
+        this.initialPageId ?? this.options.getCurrentPageId();
 
       await this.loadPageMetafileIndex();
       await this.ensurePageMetafile(currentPageId, {
@@ -603,10 +608,26 @@ export class DocsComponentManager<TComponent, TBuildMetrics = unknown> {
     return this.pageMetafile[pathname] || null;
   }
 
+  public registerPageLoader(scriptUrl: string, load: PageLoader): void {
+    const pending = this.pageLoaders.get(scriptUrl);
+    this.pageLoaders.set(scriptUrl, load);
+    if (pending instanceof Set) {
+      for (const pageId of pending) {
+        load(pageId);
+      }
+    } else {
+      load(this.initialPageId ?? this.options.getCurrentPageId());
+    }
+  }
+
   public async loadPageComponents(
     pageId: string = this.options.getCurrentPageId(),
+    isCurrent: () => boolean = () => true,
   ): Promise<boolean> {
     const componentInfo = await this.ensurePageMetafile(pageId);
+    if (!isCurrent()) {
+      return false;
+    }
     if (!componentInfo) {
       this.emitEvent('info', 'page component load skipped', {
         pageId,
@@ -641,14 +662,18 @@ export class DocsComponentManager<TComponent, TBuildMetrics = unknown> {
         return false;
       }
 
-      const existingScript = document.querySelector(
-        `script[src="${loaderScript}"]`,
-      );
-      if (existingScript) {
-        this.emitEvent('info', 'page component load skipped', {
-          pageId,
-          reason: 'loader script already present',
-        });
+      const scriptUrl = new URL(loaderScript, document.baseURI).href;
+      const loader = this.pageLoaders.get(scriptUrl);
+      if (typeof loader === 'function') {
+        loader(pageId);
+        return true;
+      }
+      if (loader) {
+        loader.add(pageId);
+        return true;
+      }
+      this.pageLoaders.set(scriptUrl, new Set([pageId]));
+      if ([...document.scripts].some((script) => script.src === scriptUrl)) {
         return true;
       }
 
@@ -668,6 +693,8 @@ export class DocsComponentManager<TComponent, TBuildMetrics = unknown> {
       return await new Promise((resolve, reject) => {
         script.addEventListener('load', () => resolve(true));
         script.addEventListener('error', () => {
+          this.pageLoaders.delete(scriptUrl);
+          script.remove();
           reject(new Error(`Failed to load script: ${loaderScript}`));
         });
         document.head.append(script);
@@ -876,6 +903,8 @@ export class DocsComponentManager<TComponent, TBuildMetrics = unknown> {
   public destroy(): void {
     this.reset();
     this.loadingPageMetafiles.clear();
+    this.pageLoaders.clear();
+    this.initialPageId = undefined;
     this.pageMetafile = {};
     this.pageMetafileBuildId = null;
     this.pageMetafileIndex = {};

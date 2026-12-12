@@ -114,6 +114,7 @@ export function createReactDevPlugin(
               ssrOnlyCss: wrapSSROnlyCss,
               ssrHtml: ReactDOMServer.renderToString(
                 React.createElement(renderComponent, props),
+                { identifierPrefix: renderId },
               ),
             });
           }

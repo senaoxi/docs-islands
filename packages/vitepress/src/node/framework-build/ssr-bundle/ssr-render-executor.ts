@@ -27,6 +27,7 @@ async function renderComponentForSnippet(
     const frameworkSSRHtml = await adapter.renderToString(
       ssrModuleComponent,
       Object.fromEntries(usedSnippet.props),
+      renderId,
     );
     usedSnippet.ssrHtml = frameworkSSRHtml;
     Logger.success(

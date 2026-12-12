@@ -2,7 +2,6 @@ import type {
   DocsClientIntegrationContext,
   DocsDevBridge,
   DocsLifecycleAdapter,
-  DocsRuntimeContext,
   DocsRuntimeExecutorLike,
   DocsRuntimeManagerLike,
 } from '../types/client';
@@ -29,19 +28,12 @@ export function createDocsClientIntegration<
 >(
   options: CreateDocsClientIntegrationOptions<TManager, TExecutor>,
 ): DocsClientIntegration {
-  let currentLocationPathname = '';
   let isInitialLoad = true;
 
   const context: DocsClientIntegrationContext<TManager, TExecutor> = {
     lifecycle: options.lifecycle,
     manager: options.manager,
     renderStrategy: options.renderStrategy,
-  };
-
-  const executeRuntime = async (
-    runtimeContext: DocsRuntimeContext,
-  ): Promise<void> => {
-    await options.renderStrategy.executeRuntime(runtimeContext);
   };
 
   return {
@@ -70,27 +62,20 @@ export function createDocsClientIntegration<
         await options.manager.ensureFrameworkRuntime();
       }
 
-      if (isInitialLoad) {
-        const pageId = options.lifecycle.getPageId();
-        await executeRuntime({
-          isInitialLoad: true,
-          pageId,
-        });
-        isInitialLoad = false;
-        currentLocationPathname = pageId;
+      if (!isInitialLoad) {
+        return;
       }
 
-      options.lifecycle.onContentUpdated(() => {
-        const pageId = options.lifecycle.getPageId();
-        if (currentLocationPathname === pageId) {
-          return;
-        }
-
-        currentLocationPathname = pageId;
-        executeRuntime({
+      isInitialLoad = false;
+      options.lifecycle.onContentUpdated(() =>
+        options.renderStrategy.executeRuntime({
           isInitialLoad: false,
-          pageId,
-        });
+          pageId: options.lifecycle.getPageId(),
+        }),
+      );
+      await options.renderStrategy.executeRuntime({
+        isInitialLoad: true,
+        pageId: options.lifecycle.getPageId(),
       });
     },
   };

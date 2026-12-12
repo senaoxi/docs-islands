@@ -86,12 +86,16 @@ export class ReactAdapter implements ReactBuildAdapter {
   async renderToString(
     component: unknown,
     props: Record<string, string>,
+    renderId: string,
   ): Promise<string> {
     const resolutionBase = resolveCurrentDependencyResolutionBase();
     const { React, ReactDOMServer } =
       await loadReactRuntimeDependencies(resolutionBase);
 
-    return ReactDOMServer.renderToString(React.createElement(component, props));
+    return ReactDOMServer.renderToString(
+      React.createElement(component, props),
+      { identifierPrefix: renderId },
+    );
   }
 
   externalizeRuntimePlugin(): Plugin {

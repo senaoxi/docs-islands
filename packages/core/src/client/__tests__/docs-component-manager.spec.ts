@@ -217,4 +217,67 @@ describe('DocsComponentManager', () => {
       component,
     );
   });
+
+  it.each(['initial', 'ready', 'pending'])(
+    'registers a shared %s loader for each requesting page without crossing into other pages',
+    async (state) => {
+      const manager = new DocsComponentManager<TestComponent>({
+        ensureFrameworkRuntime: async () => true,
+        framework: 'test',
+        getCurrentPageId: () => '/unrelated',
+        isFrameworkRuntimeAvailable: () => true,
+      });
+      const metadata = {
+        cssBundlePaths: [],
+        loaderScript: '/docs/assets/shared.js',
+        modulePreloads: [],
+        ssrInjectScript: '',
+      };
+      const registry: DocsInjectComponent<TestComponent> = {};
+      const runtime = getTestRuntimeWindow();
+      await manager.initialize({
+        currentPageId: '/first',
+        mode: 'prod',
+        preloadCurrentPage: false,
+      });
+      runtime[RENDER_STRATEGY_CONSTANTS.injectComponent] = registry;
+      runtime[RENDER_STRATEGY_CONSTANTS.pageMetafile] = {
+        '/first': metadata,
+        '/second': metadata,
+      };
+      const component = vi.fn(() => 'Shared');
+      const register = (pageId: string) => {
+        registry[pageId] = { Button: { component } };
+        manager.notifyComponentLoaded(pageId, 'Button');
+      };
+
+      let first: Promise<boolean> | undefined;
+      if (state === 'initial') {
+        const initial = document.createElement('script');
+        initial.src = metadata.loaderScript;
+        document.head.append(initial);
+      } else {
+        first = manager.loadPageComponents('/first');
+      }
+      await vi.waitFor(() => expect(document.scripts).toHaveLength(1));
+      const script = document.scripts[0];
+      if (state !== 'pending') {
+        manager.registerPageLoader(script.src, register);
+        script.dispatchEvent(new Event('load'));
+        await first;
+      }
+      const second = manager.loadPageComponents('/second');
+      await Promise.resolve();
+      if (state === 'pending') {
+        manager.registerPageLoader(script.src, register);
+        script.dispatchEvent(new Event('load'));
+      }
+      await Promise.all([first, second]);
+
+      expect(document.scripts).toHaveLength(1);
+      expect(manager.getComponent('/first', 'Button')).toBe(component);
+      expect(manager.getComponent('/second', 'Button')).toBe(component);
+      expect(manager.getComponent('/unrelated', 'Button')).toBeNull();
+    },
+  );
 });

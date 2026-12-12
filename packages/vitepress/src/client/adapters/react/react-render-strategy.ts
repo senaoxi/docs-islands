@@ -5,13 +5,19 @@ import {
   updateSiteDevToolsRenderMetric,
 } from '#shared/internal/devtools';
 import { validateLegalRenderElements } from '#shared/utils';
-import type { DocsHydrateResult } from '@docs-islands/core/client';
+import type {
+  DocsHydrateResult,
+  DocsRendererInvocation,
+} from '@docs-islands/core/client';
 import { DocsRenderStrategy } from '@docs-islands/core/client';
 import { formatErrorMessage } from 'logaria/helper';
 import type React from 'react';
 import { getCleanPathname } from '../../../shared/runtime';
 import { reactComponentManager } from './react-component-manager';
-import { rememberReactRenderState } from './react-render-root-store';
+import {
+  rememberReactRenderState,
+  unmountReactRoot,
+} from './react-render-root-store';
 
 const DebugLogger = createSiteDevToolsLogger('react-render-strategy');
 
@@ -35,20 +41,20 @@ const isReactRuntimeAvailable = (): boolean =>
   globalThis.window?.React !== undefined &&
   globalThis.window?.ReactDOM !== undefined;
 
-const createReactHydrateResult = async (info: {
-  component: ReactComponentRecord;
-  element: Element;
-  props: Record<string, string>;
-}): Promise<DocsHydrateResult> => {
+const createReactHydrateResult = (
+  info: DocsRendererInvocation<ReactComponentRecord>,
+): DocsHydrateResult => {
   const reactElement = globalThis.window!.React!.createElement(
     info.component,
     info.props,
   );
+  const options = { identifierPrefix: info.renderId };
 
   try {
     const root = globalThis.window!.ReactDOM!.hydrateRoot(
       info.element,
       reactElement,
+      options,
     );
     rememberReactRenderState(info.element, root, info.component);
     return {
@@ -56,7 +62,7 @@ const createReactHydrateResult = async (info: {
     };
   } catch (error) {
     const fallbackMessage = formatErrorMessage(error);
-    const root = globalThis.window!.ReactDOM!.createRoot(info.element);
+    const root = globalThis.window!.ReactDOM!.createRoot(info.element, options);
     rememberReactRenderState(info.element, root, info.component);
     root.render(reactElement);
     return {
@@ -77,7 +83,6 @@ export class ReactRenderStrategy {
   private readonly strategy = new DocsRenderStrategy<ReactComponentRecord>({
     componentManager: reactComponentManager,
     framework: 'react',
-    getCurrentPageId: () => getCleanPathname(),
     hooks: {
       onEvent: ({ level, message, payload }) => {
         switch (level) {
@@ -109,9 +114,9 @@ export class ReactRenderStrategy {
     },
     renderer: {
       ensureRuntime: () => reactComponentManager.loadReact(),
-      executeSsrInjectScript: async (scriptPath: string) => {
+      executeSsrInjectScript: async (scriptPath, isCurrent) => {
         const module = await import(/* @vite-ignore */ scriptPath);
-        if (typeof module.__SSR_INJECT_CODE__ === 'function') {
+        if (isCurrent() && typeof module.__SSR_INJECT_CODE__ === 'function') {
           module.__SSR_INJECT_CODE__();
           return true;
         }
@@ -124,15 +129,12 @@ export class ReactRenderStrategy {
        * runtime/component readiness checks have passed, so a missing React runtime here
        * is treated as a safety guard rather than a normal control flow path.
        */
-      hydrate: async ({ component, element, props }) =>
-        createReactHydrateResult({
-          component,
-          element,
-          props,
-        }),
+      hydrate: createReactHydrateResult,
       isRuntimeAvailable: () => isReactRuntimeAvailable(),
-      render: async ({ component, element, props }) => {
-        const root = globalThis.window!.ReactDOM!.createRoot(element);
+      render: ({ component, element, props, renderId }) => {
+        const root = globalThis.window!.ReactDOM!.createRoot(element, {
+          identifierPrefix: renderId,
+        });
         rememberReactRenderState(element, root, component);
         const reactElement = globalThis.window!.React!.createElement(
           component,
@@ -140,6 +142,7 @@ export class ReactRenderStrategy {
         );
         root.render(reactElement);
       },
+      unmount: unmountReactRoot,
     },
     validateRenderElement: validateLegalRenderElements,
   });

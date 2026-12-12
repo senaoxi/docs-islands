@@ -85,7 +85,7 @@ vi 导航计划依据当前缓冲区回放完整指令，包括同一文件内�
 
 当前支持仍为 VitePress + React 18，与 adapter 及 peer 声明一致。模式说明区分构建时 SSR、客户端接管和仅在浏览器渲染。完整接入参考保留安装、构建插件配置、必需的客户端 theme 注册、组件与 Markdown 示例。SSR 可选中的参考 Tab 保留游动键盘焦点。终端用例不替换完整接入参考或扩展 runtime 支持。既有导航、文档深链、主站代理边界、package runtime、manifest 和部署配置保持不变。落地页链接通过 `withBase` 与当前语言组合，位于 `/repos/docs-islands/vitepress/` 内；配置入口继续使用 `/options/logging`。
 
-英文与中文首页之间的生产环境 SPA 导航有一项独立的 hydration 限制：两页得到相同的 loader 模块 URL。[生成的 React loader](../../../packages/vitepress/src/node/adapters/react/client-loader-module-source.ts) 仅在模块执行时为当时的页面注册组件；[共享组件管理器](../../../packages/core/src/client/docs-component-manager.ts) 会跳过文档中已经存在的 loader script。因此，目标首页可能显示预渲染终端，却不开始播放。2026-10-04 的本地生产预览分别使用此前的 `client:visible` 与 `spa:sync-render client:load` 复现了这一问题；新文档加载能对两种语言进行 hydration，从指南进入更新后的英文首页也能进行 hydration。复现方式是构建并预览文档站，打开英文首页后通过语言菜单切换到中文。这次指令更新不修复已有的共享 loader 注册路径。
+两种语言的首页可以复用同一加载脚本 URL。[生成的 React 加载器](../../../packages/vitepress/src/node/adapters/react/client-loader-module-source.ts) 按模块 URL 注册加载函数。[共享组件管理器](../../../packages/core/src/client/docs-component-manager.ts) 按请求页面分别调用它，也会处理脚本仍在加载时到达的请求。模块只执行一次，因此不能靠重复插入脚本完成第二页的注册。验证时要从英文首页通过语言菜单进入中文首页，检查终端是否开始播放；仅检查预渲染 HTML 不足以证明水合成功。
 
 Vue scoped 样式将完整的深色祖先／组件选择器包在 `:global(.dark .vitepress-landing)` 中。拆成 `:global(.dark) .vitepress-landing` 会指向祖先，不能覆盖本地色板。深色截图与计算后的色板检查须捕获此问题。展示遵循[落地页约束](./intent.md#集成落地页)。浏览器、实际 CSS HMR、构建、typecheck 和治理结果须由实现变更报告；本记录本身不宣称成功执行。
 
@@ -161,6 +161,8 @@ Adapter contract 与基于数组的编排提供了扩展点，但不能据此认
 ### VitePress 页面输出
 
 [集成插件](../../../packages/vitepress/src/node/core/integration-plugin.ts) 在 VitePress 解析完 CLI 参数和继承设置后更新共享站点配置。构建钩子按配置的后缀和 base 将改写后的 Markdown 名称转换为公开 URL。[解析器](../../../packages/vitepress/src/node/core/module-resolution.ts) 只移除一次 base。页面元数据的公开地址使用 URL 编码，磁盘路径使用解码后的名称。只有经过 `transformHtml` 的 HTML 文件才会注入清单，其中包括不含孤岛的 Markdown 页面。这样从 `public/` 复制的独立文件不会被改写。HTML 转换钩子没有返回值时保留输入。原有的 `buildEnd` 在资源写完后执行，可以使构建失败。
+
+编译产物和挂载实例的生命周期不同。模板重复出现时，每个实例都有独立的渲染 ID、属性和 React ID 前缀。[页面运行时](../../../packages/core/src/client/docs-render-strategy.ts) 持有可见性观察器和已挂载的根。内容更新时，它比较实际容器，并丢弃已失效页面的异步结果。
 
 ## Logaria 边界
 

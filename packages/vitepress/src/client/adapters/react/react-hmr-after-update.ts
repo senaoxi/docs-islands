@@ -576,12 +576,14 @@ export const applyReactMarkdownAfterUpdate = async (
         }
 
         if (renderDirective !== 'ssr:only') {
+          const options = { identifierPrefix: renderId };
           const fallbackRoot =
             renderDirective === 'client:only'
-              ? ReactDOMRuntime.createRoot(renderElement)
+              ? ReactDOMRuntime.createRoot(renderElement, options)
               : ReactDOMRuntime.hydrateRoot(
                   renderElement,
                   ReactRuntime.createElement(Component, props),
+                  options,
                 );
           rememberReactRenderState(renderElement, fallbackRoot, Component);
           if (renderDirective === 'client:only') {
@@ -611,7 +613,9 @@ export const applyReactMarkdownAfterUpdate = async (
           path: source,
           importedName,
         };
-        const root = ReactDOMRuntime.createRoot(renderElement);
+        const root = ReactDOMRuntime.createRoot(renderElement, {
+          identifierPrefix: renderId,
+        });
         rememberReactRenderState(renderElement, root, Component);
         root.render(ReactRuntime.createElement(Component, props));
       }
@@ -640,6 +644,7 @@ export const applyReactMarkdownAfterUpdate = async (
         const root = ReactDOMRuntime.hydrateRoot(
           renderElement,
           ReactRuntime.createElement(Component, props),
+          { identifierPrefix: renderId },
         );
         rememberReactRenderState(renderElement, root, Component);
       }

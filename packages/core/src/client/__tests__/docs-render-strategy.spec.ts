@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RENDER_STRATEGY_CONSTANTS } from '../../shared/constants/render-strategy';
 import type { DocsRendererAdapter } from '../../types/client';
 import type { RenderDirective } from '../../types/render';
+import { createDocsClientIntegration } from '../docs-client-integration';
 import {
   DocsRenderStrategy,
   type DocsRenderStrategyOptions,
@@ -82,7 +83,6 @@ describe('DocsRenderStrategy', () => {
     strategy = new DocsRenderStrategy<TestComponent>({
       componentManager,
       framework: 'test',
-      getCurrentPageId: () => '/test-page',
       renderer,
       validateRenderElement: () => true,
     });
@@ -210,11 +210,169 @@ describe('DocsRenderStrategy', () => {
 
     expect(componentManager.loadPageComponents).toHaveBeenCalledWith(
       '/test-page',
+      expect.any(Function),
     );
     expect(renderer.executeSsrInjectScript).toHaveBeenCalledWith(
       '/assets/ssr-inject.js',
+      expect.any(Function),
     );
     expect(renderer.hydrate).toHaveBeenCalledTimes(1);
+  });
+
+  it('hydrates both visibility groups when the user scrolls after SPA navigation', async () => {
+    type Dispatch = (
+      entries: { isIntersecting: boolean; target: Element }[],
+    ) => void;
+    const targets = new Map<Element, () => void>();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        private readonly observed = new Set<Element>();
+        private readonly dispatch: Dispatch;
+        public constructor(dispatch: Dispatch) {
+          this.dispatch = dispatch;
+        }
+        public observe(target: Element) {
+          this.observed.add(target);
+          targets.set(target, () =>
+            this.dispatch([{ isIntersecting: true, target }]),
+          );
+        }
+        public unobserve(target: Element) {
+          this.observed.delete(target);
+          targets.delete(target);
+        }
+        public disconnect() {
+          for (const target of this.observed) targets.delete(target);
+        }
+      },
+    );
+    const sync = createMockElement(
+      '11111111',
+      'client:visible',
+      'Sync',
+      'true',
+    );
+    const deferred = createMockElement(
+      '22222222',
+      'client:visible',
+      'Deferred',
+      'false',
+    );
+    sync.textContent = 'Sync content';
+    deferred.textContent = 'Deferred content';
+    document.body.append(sync, deferred);
+
+    await strategy.executeRuntime({ isInitialLoad: false, pageId: '/mixed' });
+    expect(renderer.hydrate).not.toHaveBeenCalled();
+    targets.get(sync)?.();
+    targets.get(deferred)?.();
+    await Promise.resolve();
+    expect(
+      vi.mocked(renderer.hydrate).mock.calls.map(([info]) => info.element),
+    ).toEqual([sync, deferred]);
+  });
+
+  it('keeps a live root on same-page updates and replaces it when the document changes', async () => {
+    let pageId = '/query';
+    let contentUpdated: () => void = vi.fn();
+    const unmount = vi.fn();
+    renderer.unmount = unmount;
+    const integration = createDocsClientIntegration({
+      lifecycle: {
+        getPageId: () => pageId,
+        inBrowser: true,
+        onContentUpdated: (callback) => {
+          contentUpdated = callback;
+        },
+      },
+      manager: {
+        initialize: async () => {},
+        ensureFrameworkRuntime: async () => true,
+      },
+      mode: 'prod',
+      renderStrategy: strategy,
+    });
+    const original = createMockElement(
+      '11111111',
+      'client:only',
+      'Probe',
+      'false',
+    );
+    document.body.append(original);
+    await integration.initialize();
+    contentUpdated();
+    expect(unmount).not.toHaveBeenCalled();
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+
+    const replacement = original.cloneNode();
+    original.replaceWith(replacement);
+    contentUpdated();
+    await vi.waitFor(() => expect(renderer.render).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(renderer.render).mock.calls[1]?.[0].element).toBe(
+      replacement,
+    );
+    expect(unmount).toHaveBeenCalledExactlyOnceWith(original);
+
+    pageId = '/plain';
+    document.body.replaceChildren();
+    contentUpdated();
+    expect(unmount).toHaveBeenCalledTimes(2);
+    expect(unmount).toHaveBeenLastCalledWith(replacement);
+    expect(componentManager.loadPageComponents).toHaveBeenCalledWith(
+      '/plain',
+      expect.any(Function),
+    );
+    strategy.cleanup();
+    expect(unmount).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a late SSR injection after leaving and returning to the same page', async () => {
+    const injection = Promise.withResolvers<boolean>();
+    const started = Promise.withResolvers<void>();
+    vi.mocked(renderer.executeSsrInjectScript!).mockImplementationOnce(() => {
+      started.resolve();
+      return injection.promise;
+    });
+    const old = createMockElement('11111111', 'client:only', 'Probe', 'false');
+    document.body.append(old);
+    const prior = strategy.executeRuntime({
+      isInitialLoad: false,
+      pageId: '/prior',
+    });
+    await started.promise;
+    old.remove();
+    await strategy.executeRuntime({ isInitialLoad: false, pageId: '/other' });
+    const current = old.cloneNode();
+    document.body.append(current);
+    await strategy.executeRuntime({ isInitialLoad: false, pageId: '/prior' });
+    injection.resolve(true);
+    await prior;
+
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(renderer.render).mock.calls[0]?.[0].element).toBe(current);
+  });
+
+  it('does not mount a previous page when subscriptions finish after navigation', async () => {
+    const pending = Promise.withResolvers<boolean>();
+    vi.mocked(componentManager.subscribeComponent).mockReturnValue(
+      pending.promise,
+    );
+    document.body.append(
+      createMockElement('11111111', 'client:only', 'Client', 'false'),
+      createMockElement('22222222', 'client:load', 'Hydrate', 'false'),
+    );
+    const initial = strategy.executeRuntime({
+      isInitialLoad: true,
+      pageId: '/prior',
+    });
+    expect(componentManager.subscribeComponent).toHaveBeenCalledTimes(2);
+    document.body.replaceChildren();
+    await strategy.executeRuntime({ isInitialLoad: false, pageId: '/plain' });
+    pending.resolve(true);
+    await initial;
+    expect(renderer.hydrate).not.toHaveBeenCalled();
+    expect(renderer.render).not.toHaveBeenCalled();
   });
 });
 

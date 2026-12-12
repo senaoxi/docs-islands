@@ -136,6 +136,8 @@ export class ReactComponentManager {
       globalThis.React !== undefined &&
       globalThis.ReactDOM !== undefined &&
       typeof globalThis.React.createElement === 'function' &&
+      typeof globalThis.ReactDOM.createPortal === 'function' &&
+      typeof globalThis.ReactDOM.flushSync === 'function' &&
       typeof globalThis.ReactDOM.createRoot === 'function' &&
       typeof globalThis.ReactDOM.hydrateRoot === 'function'
     );
@@ -171,13 +173,17 @@ export class ReactComponentManager {
        * React is still loaded lazily from the wrapper so future UI frameworks can provide
        * their own runtime acquisition strategy without teaching the shared manager about them.
        */
-      const [reactModule, reactDOMModule] = await Promise.all([
+      const [reactModule, reactDOMModule, reactDOMClient] = await Promise.all([
         import('react'),
+        import('react-dom'),
         import('react-dom/client'),
       ]);
 
       globalThis.React = reactModule.default || reactModule;
-      globalThis.ReactDOM = reactDOMModule.default || reactDOMModule;
+      globalThis.ReactDOM = {
+        ...(reactDOMModule.default ?? reactDOMModule),
+        ...(reactDOMClient.default ?? reactDOMClient),
+      };
 
       if (!this.isReactAvailable()) {
         Logger.error(
@@ -283,8 +289,11 @@ export class ReactComponentManager {
     return this.manager.getPageComponentInfo(pathname);
   }
 
-  public async loadPageComponents(pageId?: string): Promise<boolean> {
-    return this.manager.loadPageComponents(pageId);
+  public async loadPageComponents(
+    pageId?: string,
+    isCurrent?: () => boolean,
+  ): Promise<boolean> {
+    return this.manager.loadPageComponents(pageId, isCurrent);
   }
 
   public async subscribeComponent(

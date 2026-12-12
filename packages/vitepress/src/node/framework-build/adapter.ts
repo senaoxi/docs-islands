@@ -45,5 +45,6 @@ export interface UIFrameworkBuildAdapter {
   renderToString: (
     component: unknown,
     props: Record<string, string>,
+    renderId: string,
   ) => string | Promise<string>;
 }

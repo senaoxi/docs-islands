@@ -3,7 +3,10 @@
  */
 import type { RenderDirective } from '#dep-types/render';
 import { RENDER_STRATEGY_CONSTANTS } from '@docs-islands/core/shared/constants/render-strategy';
+import React from 'react';
+import * as ReactDOMClient from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reactAdapter } from '../../../../node/adapters/react/adapter';
 import { ReactRenderStrategy } from '../react-render-strategy';
 
 vi.mock('@docs-islands/utils/logger', () => ({
@@ -41,7 +44,9 @@ vi.mock('../../../../shared/utils', () => ({
 // Mock ReactComponentManager (hoisted).
 const mockReactComponentManager = vi.hoisted(() => ({
   subscribeComponent: vi.fn(async () => true),
-  getComponent: vi.fn(() => vi.fn()),
+  getComponent: vi.fn<() => React.ComponentType<Record<string, string>>>(() =>
+    vi.fn(),
+  ),
   loadPageComponents: vi.fn(async () => true),
   getPageComponentInfo: vi.fn(() => ({
     ssrInjectScript: '/assets/ssr-inject.js',
@@ -63,21 +68,16 @@ describe('ReactRenderStrategy', () => {
     document.body.innerHTML = '';
 
     // Mock window React globals.
-    Object.defineProperty(globalThis, 'React', {
-      writable: true,
-      value: {
-        createElement: vi.fn(() => ({ type: 'div', props: {} })),
-      },
+    vi.stubGlobal('React', {
+      createElement: vi.fn(() => ({ type: 'div', props: {} })),
     });
 
-    Object.defineProperty(globalThis, 'ReactDOM', {
-      writable: true,
-      value: {
-        createRoot: vi.fn(() => ({
-          render: vi.fn(),
-        })),
-        hydrateRoot: vi.fn(),
-      },
+    vi.stubGlobal('ReactDOM', {
+      createRoot: vi.fn(() => ({
+        render: vi.fn(),
+        unmount: vi.fn(),
+      })),
+      hydrateRoot: vi.fn(() => ({ render: vi.fn(), unmount: vi.fn() })),
     });
 
     // Reset all mocks.
@@ -86,8 +86,87 @@ describe('ReactRenderStrategy', () => {
 
   afterEach(() => {
     strategy.cleanup();
+    vi.unstubAllGlobals();
     document.body.innerHTML = '';
   });
+
+  it('keeps labels linked to their own fields across SSR and hydration', async () => {
+    vi.stubGlobal('React', React);
+    vi.stubGlobal('ReactDOM', ReactDOMClient);
+    const mountedIds = new Map<string, string>();
+    function Field({ label }: Record<string, string>) {
+      const id = React.useId();
+      React.useEffect(() => {
+        mountedIds.set(label, id);
+        return () => {
+          mountedIds.delete(label);
+        };
+      }, [label, id]);
+      return React.createElement(
+        React.Fragment,
+        null,
+        React.createElement('label', { htmlFor: id }, label),
+        React.createElement('input', { id, type: 'checkbox' }),
+      );
+    }
+    for (const [label, renderId] of [
+      ['A', '12345678'],
+      ['B', 'abcdef12'],
+    ]) {
+      const host = createMockElement(renderId, 'client:load', 'Field', 'true');
+      host.setAttribute('label', label);
+      host.innerHTML = await reactAdapter.renderToString(
+        Field,
+        { label },
+        renderId,
+      );
+      document.body.append(host);
+      mockReactComponentManager.getComponent.mockReturnValueOnce(Field);
+    }
+    const fields = [...document.querySelectorAll('input')];
+    expect(fields[0].id).not.toBe(fields[1].id);
+    await strategy.executeReactRuntime({
+      pageId: '/test-page',
+      isInitialLoad: true,
+    });
+    await vi.waitFor(() => expect(mountedIds.size).toBe(2));
+    expect(fields.map((field) => field.id)).toEqual([
+      mountedIds.get('A'),
+      mountedIds.get('B'),
+    ]);
+    document.querySelectorAll('label')[1].click();
+    expect(fields.map((field) => field.checked)).toEqual([false, true]);
+    document.body.replaceChildren();
+    strategy.cleanup();
+    expect(mountedIds.size).toBe(0);
+  });
+
+  it.each([false, true])(
+    'only injects SSR content while its page is current (leave during import: %s)',
+    async (leaveDuringImport) => {
+      document.body.append(
+        createMockElement('12345678', 'ssr:only', 'Static', 'false'),
+      );
+      mockReactComponentManager.getPageComponentInfo.mockImplementationOnce(
+        () => {
+          if (leaveDuringImport) {
+            queueMicrotask(() => strategy.cleanup());
+          }
+          return {
+            ssrInjectScript:
+              'data:text/javascript,export function __SSR_INJECT_CODE__(){document.body.append("injected")}',
+          };
+        },
+      );
+      await strategy.executeReactRuntime({
+        pageId: '/test-page',
+        isInitialLoad: false,
+      });
+      expect(document.body.textContent).toBe(
+        leaveDuringImport ? '' : 'injected',
+      );
+    },
+  );
 
   describe('component discovery and rendering', () => {
     beforeEach(() => {

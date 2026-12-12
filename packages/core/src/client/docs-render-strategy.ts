@@ -26,11 +26,15 @@ export interface DocsRenderStrategyOptions<
   TBuildMetrics = unknown,
 > {
   componentManager: {
+    clearPageSubscriptions?: (pageId: string) => void;
     getComponent: (pageId: string, componentName: string) => TComponent | null;
     getPageComponentInfo: (
       pathname: string,
     ) => PageMetafile<TBuildMetrics> | null;
-    loadPageComponents: (pageId?: string) => Promise<boolean>;
+    loadPageComponents: (
+      pageId?: string,
+      isCurrent?: () => boolean,
+    ) => Promise<boolean>;
     subscribeComponent: (
       pageId: string,
       componentName: string,
@@ -38,10 +42,16 @@ export interface DocsRenderStrategyOptions<
     ) => Promise<boolean>;
   };
   framework: string;
-  getCurrentPageId: () => string;
   hooks?: DocsRenderStrategyHooks<TBuildMetrics>;
   renderer: DocsRendererAdapter<TComponent>;
   validateRenderElement?: (element: Element) => boolean;
+}
+
+interface RenderPage {
+  pageId: string;
+  containers: Map<Element, RenderContainerInfo>;
+  mounted: Set<Element>;
+  observer?: IntersectionObserver;
 }
 
 export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
@@ -50,8 +60,7 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
     TComponent,
     TBuildMetrics
   >;
-  private renderContext: DocsRuntimeContext | null = null;
-  private visibilityObserver: IntersectionObserver | null = null;
+  private activePage: RenderPage | null = null;
 
   public constructor(
     options: DocsRenderStrategyOptions<TComponent, TBuildMetrics>,
@@ -90,10 +99,6 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
     this.options.hooks?.onRenderStateChange?.(info, patch);
   }
 
-  private getCurrentPageId(): string {
-    return this.renderContext?.pageId || this.options.getCurrentPageId();
-  }
-
   private getRenderMode(
     info: RenderContainerInfo,
     hasSsrContent: boolean,
@@ -123,115 +128,18 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
     });
   }
 
-  private async hydrateContainer(info: RenderContainerInfo): Promise<void> {
-    const pageId = this.getCurrentPageId();
-    const hydrateStart = getRuntimeNow();
-    const hasSsrContent = info.element.innerHTML.trim().length > 0;
-
-    this.updateRenderState(info, {
-      hasSsrContent,
-      renderMode: 'hydrate',
-      status: 'subscribing',
-      updatedAt: hydrateStart,
-    });
-
-    try {
-      const subscribed = await this.options.componentManager.subscribeComponent(
-        pageId,
-        info.renderComponent,
-      );
-      const subscribeDurationMs = Number(
-        (getRuntimeNow() - hydrateStart).toFixed(2),
-      );
-
-      if (!subscribed) {
-        this.updateRenderState(info, {
-          errorMessage: 'Component subscription failed',
-          hasSsrContent,
-          renderMode: 'hydrate',
-          status: 'failed',
-          subscribeDurationMs,
-          totalDurationMs: subscribeDurationMs,
-        });
-        return;
-      }
-
-      this.updateRenderState(info, {
-        hasSsrContent,
-        renderMode: 'hydrate',
-        status: 'rendering',
-        subscribeDurationMs,
-      });
-
-      const component = this.options.componentManager.getComponent(
-        pageId,
-        info.renderComponent,
-      );
-      if (!component) {
-        this.updateRenderState(info, {
-          errorMessage: 'Component module missing',
-          hasSsrContent,
-          renderMode: 'hydrate',
-          status: 'skipped',
-          subscribeDurationMs,
-          totalDurationMs: Number((getRuntimeNow() - hydrateStart).toFixed(2)),
-        });
-        return;
-      }
-
-      if (!this.options.renderer.isRuntimeAvailable()) {
-        this.updateRenderState(info, {
-          errorMessage: 'Framework runtime is missing',
-          hasSsrContent,
-          renderMode: 'hydrate',
-          status: 'skipped',
-          subscribeDurationMs,
-          totalDurationMs: Number((getRuntimeNow() - hydrateStart).toFixed(2)),
-        });
-        return;
-      }
-
-      const invokeStart = getRuntimeNow();
-      const hydrateResult = await this.options.renderer.hydrate({
-        ...info,
-        component,
-        pageId,
-      });
-      const invokeDurationMs = Number(
-        (getRuntimeNow() - invokeStart).toFixed(2),
-      );
-      const totalDurationMs = Number(
-        (getRuntimeNow() - hydrateStart).toFixed(2),
-      );
-
-      this.updateRenderState(info, {
-        errorMessage: hydrateResult?.errorMessage,
-        hasSsrContent,
-        invokeDurationMs,
-        renderMode: hydrateResult?.renderMode ?? 'hydrate',
-        status: 'completed',
-        subscribeDurationMs,
-        totalDurationMs,
-      });
-    } catch (error) {
-      this.updateRenderState(info, {
-        errorMessage: formatErrorMessage(error),
-        hasSsrContent,
-        renderMode: 'hydrate',
-        status: 'failed',
-        totalDurationMs: Number((getRuntimeNow() - hydrateStart).toFixed(2)),
-      });
-    }
-  }
-
-  private async renderContainer(info: RenderContainerInfo): Promise<void> {
-    const pageId = this.getCurrentPageId();
+  private async renderContainer(
+    page: RenderPage,
+    info: RenderContainerInfo,
+    renderMode: 'hydrate' | 'render',
+  ): Promise<void> {
+    const { mounted, pageId } = page;
     const renderStart = getRuntimeNow();
     const hasSsrContent = info.element.innerHTML.trim().length > 0;
 
     this.updateRenderState(info, {
       hasSsrContent,
-      renderMode: 'render',
+      renderMode,
       status: 'subscribing',
       updatedAt: renderStart,
     });
@@ -241,6 +149,9 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
         pageId,
         info.renderComponent,
       );
+      if (page !== this.activePage || !info.element.isConnected) {
+        return;
+      }
       const subscribeDurationMs = Number(
         (getRuntimeNow() - renderStart).toFixed(2),
       );
@@ -249,7 +160,7 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
         this.updateRenderState(info, {
           errorMessage: 'Component subscription failed',
           hasSsrContent,
-          renderMode: 'render',
+          renderMode,
           status: 'failed',
           subscribeDurationMs,
           totalDurationMs: subscribeDurationMs,
@@ -259,7 +170,7 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
 
       this.updateRenderState(info, {
         hasSsrContent,
-        renderMode: 'render',
+        renderMode,
         status: 'rendering',
         subscribeDurationMs,
       });
@@ -272,7 +183,7 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
         this.updateRenderState(info, {
           errorMessage: 'Component module missing',
           hasSsrContent,
-          renderMode: 'render',
+          renderMode,
           status: 'skipped',
           subscribeDurationMs,
           totalDurationMs: Number((getRuntimeNow() - renderStart).toFixed(2)),
@@ -284,7 +195,7 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
         this.updateRenderState(info, {
           errorMessage: 'Framework runtime is missing',
           hasSsrContent,
-          renderMode: 'render',
+          renderMode,
           status: 'skipped',
           subscribeDurationMs,
           totalDurationMs: Number((getRuntimeNow() - renderStart).toFixed(2)),
@@ -293,11 +204,13 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
       }
 
       const invokeStart = getRuntimeNow();
-      await this.options.renderer.render({
-        ...info,
-        component,
-        pageId,
-      });
+      const invocation = { ...info, component, pageId };
+      const result = this.options.renderer[renderMode](invocation);
+      mounted.add(info.element);
+      const renderResult = await result;
+      if (page !== this.activePage) {
+        return;
+      }
       const invokeDurationMs = Number(
         (getRuntimeNow() - invokeStart).toFixed(2),
       );
@@ -306,151 +219,88 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
       );
 
       this.updateRenderState(info, {
+        errorMessage: renderResult?.errorMessage,
         hasSsrContent,
         invokeDurationMs,
-        renderMode: 'render',
+        renderMode: renderResult?.renderMode ?? renderMode,
         status: 'completed',
         subscribeDurationMs,
         totalDurationMs,
       });
     } catch (error) {
+      if (page !== this.activePage) {
+        return;
+      }
       this.updateRenderState(info, {
         errorMessage: formatErrorMessage(error),
         hasSsrContent,
-        renderMode: 'render',
+        renderMode,
         status: 'failed',
         totalDurationMs: Number((getRuntimeNow() - renderStart).toFixed(2)),
       });
     }
   }
 
-  private async renderVisibleContainer(
-    info: RenderContainerInfo,
-  ): Promise<void> {
-    const hasSsrContent = info.element.innerHTML.trim().length > 0;
+  private observeContainer(
+    page: RenderPage,
+    container: RenderContainerInfo,
+  ): void {
+    page.observer ??= new IntersectionObserver((entries) => {
+      if (page !== this.activePage) {
+        return;
+      }
 
-    if (info.renderDirective === 'client:only' || !hasSsrContent) {
-      await this.renderContainer(info);
-      return;
-    }
-
-    await this.hydrateContainer(info);
-  }
-
-  private setupVisibilityObserver(): void {
-    if (this.visibilityObserver) {
-      this.visibilityObserver.disconnect();
-    }
-
-    this.visibilityObserver = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) {
+      for (const { isIntersecting, target } of entries) {
+        const info = page.containers.get(target);
+        if (!isIntersecting || !info || !target.isConnected) {
           continue;
         }
 
-        const element = entry.target;
-        const info = collectRenderContainers({
-          root: element.parentNode as ParentNode,
-          validateElement: (candidate) => candidate === element,
-        })[0];
+        page.observer?.unobserve(target);
+        const hasSsrContent = target.innerHTML.trim().length > 0;
+        const renderMode = hasSsrContent ? 'hydrate' : 'render';
+        this.updateRenderState(info, {
+          hasSsrContent,
+          renderMode,
+          status: 'subscribing',
+          visibleAt: getRuntimeNow(),
+        });
 
-        if (info) {
-          this.updateRenderState(info, {
-            hasSsrContent: element.innerHTML.trim().length > 0,
-            renderMode: this.getRenderMode(
-              info,
-              element.innerHTML.trim().length > 0,
-            ),
-            status: 'subscribing',
-            visibleAt: getRuntimeNow(),
-          });
-
-          const renderVisibleElapsed = createElapsedTimer();
-          this.renderVisibleContainer(info).catch((error) => {
-            this.emitEvent(
-              'error',
-              'visibility rendering failed',
-              {
-                message: formatErrorMessage(error),
-              },
-              renderVisibleElapsed,
-            );
-          });
-        }
-
-        this.visibilityObserver?.unobserve(element);
+        const renderVisibleElapsed = createElapsedTimer();
+        this.renderContainer(page, info, renderMode).catch((error) => {
+          this.emitEvent(
+            'error',
+            'visibility rendering failed',
+            { message: formatErrorMessage(error) },
+            renderVisibleElapsed,
+          );
+        });
       }
     });
+    page.observer.observe(container.element);
   }
 
-  private async executeSpaSyncRender(
-    renderContainers: RenderContainerInfo[],
-  ): Promise<RenderContainerInfo[]> {
-    const hydrateContainers = renderContainers.filter(
-      (info) =>
-        info.renderDirective === 'client:load' && info.renderWithSpaSync,
-    );
-    const visibleContainers = renderContainers.filter(
-      (info) =>
-        info.renderDirective === 'client:visible' && info.renderWithSpaSync,
-    );
-
-    if (visibleContainers.length > 0) {
-      this.setupVisibilityObserver();
-      for (const info of visibleContainers) {
-        this.visibilityObserver?.observe(info.element);
-      }
-    }
-
-    if (hydrateContainers.length > 0) {
-      await Promise.allSettled(
-        hydrateContainers.map(async (info) => this.hydrateContainer(info)),
-      );
-    }
-
-    return [...visibleContainers, ...hydrateContainers];
-  }
-
-  private async executeInitialRenderStrategy(
-    renderContainers: RenderContainerInfo[],
-    excludeContainers?: RenderContainerInfo[],
+  private async renderContainers(
+    page: RenderPage,
+    containers: RenderContainerInfo[],
   ): Promise<void> {
-    const filteredRenderContainers =
-      Array.isArray(excludeContainers) && excludeContainers.length > 0
-        ? renderContainers.filter((info) => !excludeContainers.includes(info))
-        : renderContainers;
-
-    const hydrateContainers = filteredRenderContainers.filter(
-      (info) => info.renderDirective === 'client:load',
-    );
-    const clientOnlyContainers = filteredRenderContainers.filter(
-      (info) => info.renderDirective === 'client:only',
-    );
-    const visibleContainers = filteredRenderContainers.filter(
-      (info) => info.renderDirective === 'client:visible',
-    );
-
     const tasks: Promise<void>[] = [];
-
-    if (hydrateContainers.length > 0) {
-      tasks.push(
-        ...hydrateContainers.map(async (info) => this.hydrateContainer(info)),
-      );
-    }
-
-    if (clientOnlyContainers.length > 0) {
-      tasks.push(
-        ...clientOnlyContainers.map(async (info) => this.renderContainer(info)),
-      );
-    }
-
-    if (visibleContainers.length > 0) {
-      this.setupVisibilityObserver();
-      for (const info of visibleContainers) {
-        this.visibilityObserver?.observe(info.element);
+    for (const info of containers) {
+      switch (info.renderDirective) {
+        case 'client:visible': {
+          this.observeContainer(page, info);
+          break;
+        }
+        case 'client:load': {
+          tasks.push(this.renderContainer(page, info, 'hydrate'));
+          break;
+        }
+        case 'client:only': {
+          tasks.push(this.renderContainer(page, info, 'render'));
+          break;
+        }
       }
     }
-
     await Promise.allSettled(tasks);
   }
 
@@ -461,46 +311,88 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
   }
 
   public async executeRuntime(context: DocsRuntimeContext): Promise<void> {
-    this.renderContext = context;
     const renderContainers = this.collectRenderContainers();
+    const previous = this.activePage;
+    if (
+      previous?.pageId === context.pageId &&
+      previous.containers.size === renderContainers.length &&
+      renderContainers.every((info) => previous.containers.has(info.element))
+    ) {
+      return;
+    }
 
+    this.cleanup();
+    const page: RenderPage = {
+      pageId: context.pageId,
+      containers: new Map(renderContainers.map((info) => [info.element, info])),
+      mounted: new Set(),
+    };
+    this.activePage = page;
+    const isCurrent = () => page === this.activePage;
     for (const info of renderContainers) {
       this.registerDetectedRender(info);
     }
 
-    if (renderContainers.length === 0) {
-      this.emitEvent('info', 'no framework render containers on current page', {
-        pageId: context.pageId,
-      });
-      return;
-    }
-
     const runtimeElapsed = createElapsedTimer();
     try {
-      if (context.isInitialLoad) {
-        await this.executeInitialRenderStrategy(renderContainers);
-      } else {
-        const [, spaSyncContainers] = await Promise.all([
-          this.options.componentManager.loadPageComponents(context.pageId),
-          this.executeSpaSyncRender(renderContainers),
-        ]);
-        const componentInfo =
-          this.options.componentManager.getPageComponentInfo(context.pageId);
-        if (
-          componentInfo?.ssrInjectScript &&
-          this.options.renderer.executeSsrInjectScript
-        ) {
-          await this.options.renderer.executeSsrInjectScript(
-            componentInfo.ssrInjectScript,
+      if (renderContainers.length === 0) {
+        this.emitEvent(
+          'info',
+          'no framework render containers on current page',
+          {
+            pageId: context.pageId,
+          },
+        );
+        if (!context.isInitialLoad) {
+          await this.options.componentManager.loadPageComponents(
+            context.pageId,
+            isCurrent,
           );
         }
+        return;
+      }
 
-        await this.executeInitialRenderStrategy(
-          renderContainers,
-          spaSyncContainers,
+      if (context.isInitialLoad) {
+        await this.renderContainers(page, renderContainers);
+        return;
+      }
+
+      const sync: RenderContainerInfo[] = [];
+      const deferred: RenderContainerInfo[] = [];
+      for (const info of renderContainers) {
+        if (info.renderWithSpaSync && info.renderDirective !== 'client:only') {
+          sync.push(info);
+        } else {
+          deferred.push(info);
+        }
+      }
+
+      await Promise.all([
+        this.options.componentManager.loadPageComponents(
+          context.pageId,
+          isCurrent,
+        ),
+        this.renderContainers(page, sync),
+      ]);
+      if (!isCurrent()) {
+        return;
+      }
+      const componentInfo = this.options.componentManager.getPageComponentInfo(
+        context.pageId,
+      );
+      if (componentInfo?.ssrInjectScript) {
+        await this.options.renderer.executeSsrInjectScript?.(
+          componentInfo.ssrInjectScript,
+          isCurrent,
         );
       }
+      if (isCurrent()) {
+        await this.renderContainers(page, deferred);
+      }
     } catch (error) {
+      if (!isCurrent()) {
+        return;
+      }
       this.emitEvent(
         'error',
         'runtime execution failed',
@@ -516,11 +408,15 @@ export class DocsRenderStrategy<TComponent, TBuildMetrics = unknown> {
   }
 
   public cleanup(): void {
-    if (this.visibilityObserver) {
-      this.visibilityObserver.disconnect();
-      this.visibilityObserver = null;
+    const page = this.activePage;
+    if (!page) {
+      return;
     }
-
-    this.renderContext = null;
+    this.activePage = null;
+    page.observer?.disconnect();
+    this.options.componentManager.clearPageSubscriptions?.(page.pageId);
+    for (const element of page.mounted) {
+      this.options.renderer.unmount?.(element);
+    }
   }
 }

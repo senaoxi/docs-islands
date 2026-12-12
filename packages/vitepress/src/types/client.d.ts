@@ -9,8 +9,11 @@ import type {
 } from '@docs-islands/core/types/client';
 
 import type * as ReactRuntime from 'react';
+import type * as ReactDOMRuntime from 'react-dom';
 import type * as ReactDOMClient from 'react-dom/client';
 import type { DefaultTheme, SiteConfig } from 'vitepress';
+
+type ReactDOMBindings = typeof ReactDOMRuntime & typeof ReactDOMClient;
 
 /**
  * Compatible VitePress extension types.
@@ -36,7 +39,7 @@ declare global {
   const __CLEAN_URLS__: boolean | undefined;
   // Global React and ReactDOM runtime (loaded dynamically)
   var React: typeof React | undefined;
-  var ReactDOM: typeof ReactDOMClient | undefined;
+  var ReactDOM: ReactDOMBindings | undefined;
 
   interface Window {
     __VP_SITE_DATA__?: {
@@ -44,7 +47,7 @@ declare global {
       cleanUrls?: boolean;
     };
     React?: typeof ReactRuntime;
-    ReactDOM?: typeof ReactDOMClient;
+    ReactDOM?: ReactDOMBindings;
 
     [RENDER_STRATEGY_CONSTANTS.pageMetafile]: Record<string, PageMetafile>;
     [RENDER_STRATEGY_CONSTANTS.componentManager]?: DocsRuntimeManagerLike;

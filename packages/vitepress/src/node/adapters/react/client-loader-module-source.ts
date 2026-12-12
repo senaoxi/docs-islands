@@ -1,6 +1,5 @@
 import { VITEPRESS_RUNTIME_LOG_GROUPS } from '#shared/constants/log-groups/runtime';
 import { RENDER_STRATEGY_CONSTANTS } from '@docs-islands/core/shared/constants/render-strategy';
-import { GET_CLEAN_PATHNAME_RUNTIME } from '../../../shared/runtime';
 import type { CreateUIFrameworkClientLoaderModuleSourceOptions } from '../../framework-build/adapter';
 
 /**
@@ -9,11 +8,8 @@ import type { CreateUIFrameworkClientLoaderModuleSourceOptions } from '../../fra
  * details.
  */
 export function createReactClientLoaderModuleSource({
-  base,
-  cleanUrls,
   componentEntries,
 }: CreateUIFrameworkClientLoaderModuleSourceOptions): string {
-  const getCleanPathnameRuntime = GET_CLEAN_PATHNAME_RUNTIME.toString();
   const loaderEntries = componentEntries.map((entry) => ({
     componentName: entry.componentName,
     importedName: entry.loaderImportedName,
@@ -37,8 +33,6 @@ const __log_client_loader_error__ = (message, elapsedTimeMs = 0) => {
   Logger.error(message, { elapsedTimeMs });
 };
 
-const getPageId = ${getCleanPathnameRuntime};
-
 const componentEntries = ${JSON.stringify(loaderEntries, null, 2)};
 
 const resolveComponentExport = (module, importedName) => {
@@ -51,17 +45,16 @@ const resolveComponentExport = (module, importedName) => {
   return module[importedName];
 };
 
-(async function() {
+const componentManager = window["${RENDER_STRATEGY_CONSTANTS.componentManager}"];
+if (!componentManager) {
+  throw new Error('DocsComponentManager is not initialized');
+}
+
+async function loadPage(pageId) {
   const loadStartedAt =
     typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now()
       : Date.now();
-  const pageId = getPageId(${JSON.stringify(base)}, ${JSON.stringify(cleanUrls)});
-
-  const componentManager = window["${RENDER_STRATEGY_CONSTANTS.componentManager}"];
-  if (!componentManager) {
-    throw new Error('DocsComponentManager is not initialized');
-  }
 
   await componentManager.subscribeRuntimeReady();
   const injectComponent = window["${RENDER_STRATEGY_CONSTANTS.injectComponent}"];
@@ -116,7 +109,7 @@ const resolveComponentExport = (module, importedName) => {
 
   __log_client_loader_debug__({
     context: 'react client loader',
-    decision: 'register resolved components for the current page runtime',
+    decision: 'register resolved components for the requesting page',
     summary: {
       pageId,
       successCount,
@@ -126,6 +119,14 @@ const resolveComponentExport = (module, importedName) => {
       ? performance.now()
       : Date.now()) - loadStartedAt)).toFixed(2))
   });
-})();
+}
+
+componentManager.registerPageLoader(import.meta.url, (pageId) => {
+  loadPage(pageId).catch((error) => {
+    __log_client_loader_error__(
+      'Failed to load components for ' + pageId + ': ' + __docs_islands_format_error__(error)
+    );
+  });
+});
   `.trim();
 }

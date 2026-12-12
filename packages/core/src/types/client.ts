@@ -102,7 +102,11 @@ export interface DocsRendererAdapter<TComponent> {
   render: (
     invocation: DocsRendererInvocation<TComponent>,
   ) => Promise<void> | void;
-  executeSsrInjectScript?: (scriptPath: string) => Promise<boolean> | boolean;
+  executeSsrInjectScript?: (
+    scriptPath: string,
+    isCurrent: () => boolean,
+  ) => Promise<boolean> | boolean;
+  unmount?: (element: Element) => void;
 }
 
 export interface DocsLifecycleAdapter {

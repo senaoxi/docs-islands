@@ -16,6 +16,8 @@
 
 This keeps the static-site shape intact and moves rendering decisions to the component boundary instead of introducing a separate frontend application for the whole page.
 
+When two pages share a loader, each page registers its own components. Leaving a page unmounts its React roots, so effects can remove listeners and cancel timers. Each island also has a distinct React ID prefix. Use `useId()` for label and field pairs, even if the same component appears more than once.
+
 ### Building and deploying pages
 
 The default `cleanUrls: false` works for both `index.md` and regular articles. A deployment prefix such as `/manual/` belongs in `base`, not in source paths. For example, `manual/page.md` then appears at `/manual/manual/page.html`. Standalone HTML in `public/` is copied without island metadata.

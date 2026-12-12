@@ -4,6 +4,8 @@
 import { SITE_DEVTOOLS_PAGE_METAFILE_EVENT_NAME } from '#shared/internal/devtools';
 import { PAGE_METAFILE_META_NAMES } from '@docs-islands/core/shared/constants/page-metafile';
 import { RENDER_STRATEGY_CONSTANTS } from '@docs-islands/core/shared/constants/render-strategy';
+import React from 'react';
+import * as ReactDOMClient from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReactComponentManager } from '../react-component-manager';
 
@@ -57,6 +59,36 @@ vi.mock('@docs-islands/vitepress/logger', () => ({
     }),
   }),
 }));
+
+describe('ReactComponentManager runtime', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  it.each(['empty', 'client-only'])(
+    'supports portals and synchronous updates when the runtime starts %s',
+    async (initialRuntime) => {
+      vi.stubGlobal('React', initialRuntime === 'empty' ? undefined : React);
+      vi.stubGlobal(
+        'ReactDOM',
+        initialRuntime === 'empty' ? undefined : ReactDOMClient,
+      );
+      const manager = new ReactComponentManager();
+      await expect(manager.loadReact()).resolves.toBe(true);
+      const runtime = globalThis.ReactDOM!;
+      const root = runtime.createRoot(document.createElement('div'));
+      try {
+        runtime.flushSync(() => {
+          root.render(runtime.createPortal('open', document.body));
+        });
+        expect(document.body.textContent).toBe('open');
+      } finally {
+        root.unmount();
+      }
+    },
+  );
+});
 
 describe('ReactComponentManager page metafile loading', () => {
   beforeEach(() => {

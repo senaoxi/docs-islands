@@ -152,10 +152,11 @@ const clientVisibleObserver = new IntersectionObserver((entries) => {
           visibleAt: renderStart
         });
         try {
+          const options = { identifierPrefix: renderId };
           if (renderMode === 'render') {
-            __react_client_render__(entry.target).render(<Component {...props} />);
+            __react_client_render__(entry.target, options).render(<Component {...props} />);
           } else {
-            __react_hydrate__(entry.target, <Component {...props} />);
+            __react_hydrate__(entry.target, <Component {...props} />, options);
           }
           const renderEnd = __site_debug_now__();
           const renderDurationMs = __get_dev_render_duration_ms__(renderStart, renderEnd);
@@ -391,10 +392,11 @@ function __renderTarget__(dom) {
 
   __start_transition__(() => {
     try {
+      const options = { identifierPrefix: renderId };
       if (renderMode === 'render') {
-        __react_client_render__(dom).render(<__REACT_COMPONENT__ {...userProps} />);
+        __react_client_render__(dom, options).render(<__REACT_COMPONENT__ {...userProps} />);
       } else if (renderDirective !== 'ssr:only') {
-        __react_hydrate__(dom, <__REACT_COMPONENT__ {...userProps} />);
+        __react_hydrate__(dom, <__REACT_COMPONENT__ {...userProps} />, options);
       }
       const renderEnd = __site_debug_now__();
       const renderDurationMs = __get_dev_render_duration_ms__(renderStart, renderEnd);

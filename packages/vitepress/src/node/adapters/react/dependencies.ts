@@ -21,7 +21,10 @@ interface ReactDomModuleLike {
 }
 
 interface ReactDomServerModuleLike {
-  renderToString: (element: unknown) => string;
+  renderToString: (
+    element: unknown,
+    options: { identifierPrefix: string },
+  ) => string;
 }
 
 interface ReactRuntimeDependencies {
