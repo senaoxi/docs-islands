@@ -60,6 +60,7 @@ describe('bundler runtime configuration', () => {
           `,
           },
           bundle: true,
+          target: 'node22',
           loader: {
             '.json': 'text',
             '.svg': 'text',
