@@ -181,8 +181,8 @@ catalogs:
       specifier: ^2.9.1
       version: 2.9.1
     zod:
-      specifier: ^4.6.5
-      version: 4.6.5
+      specifier: ^4.6.6
+      version: 4.6.7
   docs-dev:
     '@nolebase/vitepress-plugin-enhanced-mark':
       specifier: ^2.18.2
@@ -1324,7 +1324,7 @@ importers:
         version: 4.1.11(@types/node@22.18.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@28.0.0)(less@4.9.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
       zod:
         specifier: catalog:dev
-        version: 4.6.5
+        version: 4.6.7
 
 packages:
   '@acemir/cssom@0.9.31':
@@ -12373,6 +12373,12 @@ packages:
         integrity: sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==,
       }
 
+  zod@4.6.7:
+    resolution:
+      {
+        integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==,
+      }
+
   zwitch@2.0.4:
     resolution:
       {
@@ -19391,5 +19397,7 @@ snapshots:
   zod@4.1.12: {}
 
   zod@4.6.5: {}
+
+  zod@4.6.7: {}
 
   zwitch@2.0.4: {}
