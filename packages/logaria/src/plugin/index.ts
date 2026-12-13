@@ -1,4 +1,5 @@
 import type rollupReplace from '@rollup/plugin-replace';
+import type { PluginBuild } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -298,7 +299,7 @@ const factory: UnpluginFactory<LoggerPluginOptions | undefined> = (
     return {
       name: LOGGER_PLUGIN_NAME,
       esbuild: {
-        setup(build) {
+        setup(build: PluginBuild) {
           const config = build.initialOptions;
           config.define ??= {};
           Object.assign(config.define, defines);

@@ -56,6 +56,7 @@
     "limina": "catalog:dev",
     "@docs-islands/plugin-license": "workspace:*",
     "es-module-lexer": "catalog:dev",
+    "esbuild": "catalog:dev",
     "globals": "catalog:test",
     "magic-string": "catalog:dev",
     "del-cli": "catalog:dev",

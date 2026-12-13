@@ -1,0 +1,166 @@
+diff --git a/dist/callback.js b/dist/callback.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..80a077dbf60c5b360a60f9240544e5a972a774c3
+--- /dev/null
++++ b/dist/callback.js
+@@ -0,0 +1,10 @@
++import { z } from 'zod';
++
++// Farm hooks can return either a value or a promise. Keep synchronous hooks
++// synchronous and validate a promised result only after it settles.
++export function callback(output, ...input) {
++    return z.function().input(input, z.unknown()).transform(fn => function (...args) {
++        const result = fn.apply(this, args);
++        return result instanceof Promise ? result.then(value => output.parse(value)) : output.parse(result);
++    });
++}
+diff --git a/dist/config/schema.js b/dist/config/schema.js
+index 40330770efab5708dc5659251126720c19a90112..c2d8a22067ab838ae968b026badac1bf69d1250e 100644
+--- a/dist/config/schema.js
++++ b/dist/config/schema.js
+@@ -1,5 +1,6 @@
+ import http from 'node:http';
+ import { z } from 'zod';
++import { callback } from '../callback.js';
+ import { fromZodError } from 'zod-validation-error';
+ import { Logger } from '../utils/logger.js';
+ var TargetEnv;
+@@ -33,18 +34,15 @@ var ECMAVersion;
+ })(ECMAVersion || (ECMAVersion = {}));
+ const baseRewriteSchema = z.union([
+     z.record(z.string(), z.string()),
+-    z
+-        .function()
+-        .args(z.string(), z.any())
+-        .returns(z.union([z.string(), z.promise(z.string())]))
++    callback(z.string(), z.string(), z.any())
+ ]);
+ const pathFilterSchema = z.union([
+     z.string(),
+     z.array(z.string()),
+     z
+         .function()
+-        .args(z.string(), z.instanceof(http.IncomingMessage))
+-        .returns(z.boolean())
++        .input([z.string(), z.instanceof(http.IncomingMessage)], z.unknown())
++        .output(z.boolean())
+ ]);
+ const moduleFormatSchema = z.enum([
+     'cjs',
+@@ -87,18 +85,18 @@ const proxySchema = z
+         .object({
+         proxyReq: z
+             .function()
+-            .args(z.any(), z.any(), z.any())
+-            .returns(z.void())
++            .input([z.any(), z.any(), z.any()], z.unknown())
++            .output(z.void())
+             .optional(),
+         proxyRes: z
+             .function()
+-            .args(z.any(), z.any(), z.any())
+-            .returns(z.void())
++            .input([z.any(), z.any(), z.any()], z.unknown())
++            .output(z.void())
+             .optional(),
+         error: z
+             .function()
+-            .args(z.instanceof(Error), z.any(), z.any())
+-            .returns(z.void())
++            .input([z.instanceof(Error), z.any(), z.any()], z.unknown())
++            .output(z.void())
+             .optional()
+     })
+         .optional()
+@@ -117,7 +115,7 @@ const previewServerSchema = z
+         .optional(),
+     port: z.number().positive().int().optional(),
+     strictPort: z.boolean().optional(),
+-    https: z.custom(),
++    https: z.custom().optional(),
+     distDir: z.string().optional(),
+     open: z.boolean().optional(),
+     proxy: proxySchema,
+@@ -132,7 +130,7 @@ const WatchOptionsSchema = z.object({
+         z.array(z.string()),
+         z.instanceof(RegExp),
+         z.array(z.instanceof(RegExp)),
+-        z.function(z.tuple([z.string()]), z.boolean())
++        z.function({ input: [z.string()], output: z.boolean() })
+     ])
+         .optional(),
+     ignoreInitial: z.boolean().optional(),
+@@ -158,7 +156,7 @@ const serverSchema = z
+     .object({
+     headers: z.record(z.string()).optional(),
+     port: z.number().positive().int().optional(),
+-    https: z.custom(),
++    https: z.custom().optional(),
+     origin: z.string().optional(),
+     hmr: z
+         .union([
+diff --git a/dist/plugin/js/js-plugin-schema.js b/dist/plugin/js/js-plugin-schema.js
+index 7b6c77efec58cbde33268b1722a37a7c854a95a7..c8b48ac6a57108f800229b6c25059eb6f58024fd 100644
+--- a/dist/plugin/js/js-plugin-schema.js
++++ b/dist/plugin/js/js-plugin-schema.js
+@@ -1,51 +1,18 @@
+ // ✨ farm js plugin schema all in zod
+ import { z } from 'zod';
+-const EmptyRecordSchema = z.any();
+-const CallbackSchema = z
+-    .function()
+-    .args(EmptyRecordSchema)
+-    .returns(z.union([z.any(), z.promise(z.any())]));
+-const CallbackSchemaNotArgs = z
+-    .function()
+-    .returns(z.union([z.any(), z.promise(z.any())]));
+-const updateModulesCallbackSchema = z
+-    .function()
+-    .returns(z.union([
+-    z.array(z.any()).optional(),
+-    z.promise(z.array(z.any()).optional()),
+-    z.void(),
+-    z.promise(z.void())
+-]))
+-    .optional();
++import { callback } from '../../callback.js';
++const CallbackSchema = z.function().input([z.any()], z.unknown());
++const CallbackSchemaNotArgs = z.function();
++const updateModulesCallbackSchema = callback(z.array(z.any()).optional()).optional();
+ // name schema
+ export const nameSchema = z.string().min(1);
+ // priority schema
+ export const prioritySchema = z.number().int().default(100).optional();
+-// config schema
+-export const configSchema = z
+-    .function()
+-    .args(z.record(z.string(), z.any()))
+-    .returns(z.union([
+-    z.record(z.string(), z.any()),
+-    z.promise(z.record(z.string(), z.any()))
+-]))
+-    .optional();
+-// configResolved schema
+-export const configResolvedSchema = z
+-    .function()
+-    .args(z.record(z.string(), z.any()))
+-    .returns(z.union([z.void(), z.promise(z.void())]))
+-    .optional();
+-export const configureServerSchema = z
+-    .function()
+-    .args(z.any())
+-    .returns(z.union([z.void(), z.promise(z.void())]))
+-    .optional();
+-export const configureCompilerSchema = z
+-    .function()
+-    .args(z.any())
+-    .returns(z.union([z.void(), z.promise(z.void())]))
+-    .optional();
++const configRecord = z.record(z.string(), z.any());
++export const configSchema = callback(configRecord, configRecord).optional();
++export const configResolvedSchema = callback(z.void(), configRecord).optional();
++export const configureServerSchema = callback(z.void(), z.any()).optional();
++export const configureCompilerSchema = callback(z.void(), z.any()).optional();
+ export const loadFilterSchema = z
+     .object({
+     resolvedPaths: z.array(z.string()).optional().default([])

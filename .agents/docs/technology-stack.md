@@ -36,9 +36,15 @@ Shared dependency and development dependency versions are primarily referenced t
 
 Peer dependency compatibility ranges remain in individual package manifests. Some dependency values also use workspace protocols or package-local values. The implementation does not place every version exclusively in catalogs.
 
+### Workspace dependency patches
+
+VitePress 1.6.4 declares Vite 5. The [workspace configuration](../../pnpm-workspace.yaml) overrides just its Vite dependency to use Vite 6 from `docs-dev`, matching the integration package. This removes the need for audit exclusions for Vite 5 and its esbuild dependency. Downstream installations do not inherit the override. The [Vite patch](../../patches/vite@6.4.6.patch) lets esbuild bundle linked workspace sources during config loading. Otherwise Node loads those files directly and the Logaria docs fail on a JSON import. Check this behavior with `pnpm nx run @docs-islands/logaria-docs:docs:build` when updating Vite.
+
+Only the Logaria bundler tests use Farm 2.0.0-beta.10. It declares Zod 3, and overriding it with Zod 4 alone breaks the old `.args()` and `.returns()` calls at import time. Keep the [Farm patch](../../patches/@farmfe__core@2.0.0-beta.10.patch) together with the version-scoped overrides for Zod and its error formatter. When changing Farm, run `pnpm nx run logaria:test:unit` to cover [synchronous and asynchronous hook result validation](../../packages/logaria/src/plugin/__tests__/farm-validation.spec.ts) and real bundler fixtures. Then run `pnpm audit` across the workspace.
+
 ### Vue compiler declaration dependencies
 
-With `hoist: false`, each Vue compiler must own the dependencies imported by its published declarations. Vue 3.5.39's `@vue/compiler-core` and `@vue/compiler-sfc` declarations import `@babel/types`, but their published manifests list it only as a development dependency. The [pnpm read-package hook](../../.pnpmfile.cjs) supplies the missing dependency for both compilers using each compiler's declared `@babel/parser` range, preserving an existing explicit Babel types dependency. A wildcard previously selected Babel 8 alongside Babel 7's parser; the lockfile now reuses Babel 7.29.7 without introducing a new package or weakening declaration checks.
+With `hoist: false`, each Vue compiler must own the dependencies imported by its published declarations. Vue 3.5.47's `@vue/compiler-core` and `@vue/compiler-sfc` declarations import `@babel/types`, but their published manifests list it only as a development dependency. The [pnpm read-package hook](../../.pnpmfile.cjs) supplies the missing dependency for both compilers using each compiler's declared `@babel/parser` range, preserving an existing explicit Babel types dependency. A wildcard previously selected Babel 8 alongside Babel 7's parser. The lockfile now shares `@babel/types` 7.29.18 between the compilers and their parser while preserving strict declaration checks.
 
 An ancestor `node_modules/@babel/types` can mask the missing dependency on a developer machine. The [installation regression tests](../../packages/vitepress/src/node/__tests__/compiler-type-dependencies.test.ts) require a compiler-local pnpm dependency and the same Babel types installation used by its parser. The strict VitePress artifact check remains enabled. Local reproduction on 2026-09-25 isolated the virtual store from ancestor Babel packages: the old hook produced two `TS2307` errors in `compiler-sfc.d.ts`; aligning only compiler-core's Babel version still failed. The repaired installation passed direct imports, a transitive Vue workspace with a competing root Babel 8 installation, and NodeNext declaration checking; an invalid declaration was still rejected. These checks ran on macOS with Node 22.18.0 and 24.21.0, pnpm 11.9.0, TypeScript 6.0.3, and Vue 3.5.39. They do not certify a remote GitHub Actions rerun.
 
@@ -126,6 +132,8 @@ Keep the root and package CLIs on the same catalog entry. When only the root use
 ## Logaria and internal packages
 
 Logaria is a separately built and published package with runtime, helper, core, plugin, types, and package exports.
+
+[Logaria](../../packages/logaria/package.json) declares esbuild as a development dependency so its [plugin](../../packages/logaria/src/plugin/index.ts) can type `setup` directly with `PluginBuild`. With `hoist: false`, unplugin 3.0.0's declarations can resolve esbuild from an ancestor directory on a developer machine but lose the contextual types for `onLoad` in a clean install. Run `pnpm exec vue-tsc -p packages/logaria/tsconfig.lib.json --noEmit` in a checkout without an ancestor `node_modules/esbuild` to catch this regression.
 
 `@docs-islands/vitepress` declares Logaria as a runtime dependency. Its source and built output import Logaria runtime and plugin entry points.
 

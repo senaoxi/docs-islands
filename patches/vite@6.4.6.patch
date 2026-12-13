@@ -1,0 +1,15 @@
+diff --git a/dist/node/chunks/dep-Cohbwjf9.js b/dist/node/chunks/dep-Cohbwjf9.js
+index b776dcea8ec7aa21987072fd1eea75bef9b1d35a..bedfd99247d812ee60ada8d81bb48bed77c566d6 100644
+--- a/dist/node/chunks/dep-Cohbwjf9.js
++++ b/dist/node/chunks/dep-Cohbwjf9.js
+@@ -49721,6 +49721,10 @@ async function bundleConfigFile(fileName, isESM) {
+                 }
+                 throw e;
+               }
++              // Bundle linked workspace sources so esbuild resolves their TypeScript imports.
++              if (idFsPath && !isInNodeModules$1(idFsPath)) {
++                return { path: idFsPath };
++              }
+               if (idFsPath && isImport) {
+                 idFsPath = pathToFileURL$1(idFsPath).href;
+               }

@@ -36,9 +36,15 @@
 
 Peer dependency 兼容范围保留在各包 manifest 中。部分依赖值还使用 workspace protocols 或包内局部值。实现没有将所有版本都限定在 catalogs 中。
 
+### 工作区依赖补丁
+
+VitePress 1.6.4 声明依赖 Vite 5。[工作区配置](../../../pnpm-workspace.yaml)仅将它的 Vite 依赖改为使用 `docs-dev` 中的 Vite 6，与集成包保持一致。这样就能移除 Vite 5 及其 esbuild 的审计忽略项。该覆盖不会随包发布给下游项目。[Vite 补丁](../../../patches/vite@6.4.6.patch)让 esbuild 在加载配置时打包链接到工作区的源码，否则 Node 会直接加载这些文件，导致 Logaria 文档中的 JSON 导入失败。升级 Vite 时用 `pnpm nx run @docs-islands/logaria-docs:docs:build` 检查这一行为。
+
+只有 Logaria 的打包器测试使用 Farm 2.0.0-beta.10。它声明依赖 Zod 3，直接覆盖为 Zod 4 会让旧的 `.args()` 和 `.returns()` 调用在导入时失败。[Farm 补丁](../../../patches/@farmfe__core@2.0.0-beta.10.patch)与限定到该版本的 Zod 和错误格式化依赖覆盖需一起维护。更换 Farm 时，运行 `pnpm nx run logaria:test:unit`，覆盖[同步和异步钩子的结果校验](../../../packages/logaria/src/plugin/__tests__/farm-validation.spec.ts)以及实际打包用例。再用 `pnpm audit` 检查整个工作区。
+
 ### Vue compiler 声明依赖
 
-在 `hoist: false` 下，每个 Vue compiler 都必须拥有其发布声明导入的依赖。Vue 3.5.39 的 `@vue/compiler-core` 与 `@vue/compiler-sfc` 声明都导入了 `@babel/types`，但它们发布的 manifest 只将其列为开发依赖。[pnpm read-package hook](../../../.pnpmfile.cjs) 使用各 compiler 声明的 `@babel/parser` 范围为两者补齐缺失依赖，并保留已有的显式 Babel types 依赖。此前的通配版本让 Babel 8 与 Babel 7 parser 并存；现在 lockfile 复用 Babel 7.29.7，没有引入新包，也没有放宽声明检查。
+在 `hoist: false` 下，每个 Vue compiler 都必须拥有其发布声明导入的依赖。Vue 3.5.47 的 `@vue/compiler-core` 与 `@vue/compiler-sfc` 声明都导入了 `@babel/types`，但它们发布的 manifest 只将其列为开发依赖。[pnpm read-package hook](../../../.pnpmfile.cjs) 使用各 compiler 声明的 `@babel/parser` 范围为两者补齐缺失依赖，并保留已有的显式 Babel types 依赖。此前的通配版本让 Babel 8 与 Babel 7 parser 并存；当前 lockfile 让 compiler 与其 parser 共用 `@babel/types` 7.29.18，保留严格声明检查。
 
 祖先目录中的 `node_modules/@babel/types` 可能掩盖开发机上的依赖缺失。[安装回归测试](../../../packages/vitepress/src/node/__tests__/compiler-type-dependencies.test.ts) 要求 compiler 在自身 pnpm 依赖范围内拥有该依赖，并与其 parser 使用同一份 Babel types 安装。VitePress 产物的严格检查保持启用。2026-09-25 的本地复现通过隔离 virtual store 排除了祖先目录中的 Babel 包：旧 hook 在 `compiler-sfc.d.ts` 中产生两条 `TS2307`；只对齐 compiler-core 的 Babel 版本仍然失败。修复后的安装通过了直接导入、根目录另装 Babel 8 的 Vue 传递依赖 workspace，以及 NodeNext 声明检查；错误声明仍被拒绝。这些检查在 macOS、Node 22.18.0 与 24.21.0、pnpm 11.9.0、TypeScript 6.0.3、Vue 3.5.39 下运行，不能证明远端 GitHub Actions 重跑通过。
 
@@ -112,6 +118,8 @@ CLI 的可选治理 peers `@arethetypeswrong/core`、`knip`、`npm-package-json-
 ## Logaria 与内部包
 
 Logaria 是独立构建和发布的包，提供 runtime、helper、core、plugin、types 和 package exports。
+
+[Logaria](../../../packages/logaria/package.json) 将 esbuild 声明为开发依赖，让[插件](../../../packages/logaria/src/plugin/index.ts)直接用 `PluginBuild` 标注 `setup` 的参数。在 `hoist: false` 下，unplugin 3.0.0 的声明可能从开发机的上级目录解析到 esbuild，干净安装时却会丢失 `onLoad` 的上下文类型。要检查这一回归，请在上级目录没有 `node_modules/esbuild` 的仓库副本中运行 `pnpm exec vue-tsc -p packages/logaria/tsconfig.lib.json --noEmit`。
 
 `@docs-islands/vitepress` 将 Logaria 声明为 runtime dependency，其源码和构建产物 import Logaria runtime 与 plugin 入口。
 
