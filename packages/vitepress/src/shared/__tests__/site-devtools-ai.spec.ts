@@ -5,9 +5,32 @@ import {
   getSiteDevToolsAiEndpoint,
   getSiteDevToolsAiProviderLabel,
   sanitizeSiteDevToolsAiBuildReport,
+  sanitizeSiteDevToolsAiText,
 } from '../site-devtools-ai';
 
 describe('site-devtools-ai helpers', () => {
+  it('preserves anchor priority and segment boundaries when reusing report options', () => {
+    const options = {
+      anchorPath: '/workspace/app/config.ts',
+      anchorPaths: [
+        '/workspace/app/docs/config.ts',
+        '/workspace/app/config.ts',
+      ],
+    };
+    const sanitize = (text: string) =>
+      sanitizeSiteDevToolsAiText(text, options);
+    expect(sanitize('app/docs/src/Icon.ts?raw')).toBe('/docs/src/Icon.ts?raw');
+    expect(sanitize('apps/docs/src/Icon.ts')).toBe('apps/docs/src/Icon.ts');
+    expect(sanitize('app/docs/src/Icon.ts?raw')).toBe('/docs/src/Icon.ts?raw');
+
+    options.anchorPath = '';
+    expect(sanitize('app/docs/src/Icon.ts?raw')).toBe('/src/Icon.ts?raw');
+    options.anchorPaths.reverse();
+    expect(sanitize('app/docs/src/Icon.ts?raw')).toBe('/docs/src/Icon.ts?raw');
+    options.anchorPaths = ['//files/path/config.ts'];
+    expect(sanitize('//files/docs/')).toBe('//docs/');
+  });
+
   it('normalizes the debug ai endpoint against the current site base', () => {
     expect(getSiteDevToolsAiEndpoint('/')).toBe('/__docs-islands/debug-ai');
     expect(getSiteDevToolsAiEndpoint('/docs')).toBe(

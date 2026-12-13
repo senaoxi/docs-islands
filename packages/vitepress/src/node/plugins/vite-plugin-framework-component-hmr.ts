@@ -32,15 +32,14 @@ export function createFrameworkComponentHmrPlugin({
       order: 'pre',
       async handler(ctx) {
         const { file, server, modules } = ctx;
+        if (file.endsWith('.md') || modules.length === 0) {
+          return modules;
+        }
         const viteResolver = resolution.createRuntimeResolver({
           resolveId: server.pluginContainer.resolveId.bind(
             server.pluginContainer,
           ),
         });
-
-        if (file.endsWith('.md')) {
-          return modules;
-        }
 
         const {
           nonSSROnlyComponentFullPathToPageIdAndImportedNameMap,
@@ -115,8 +114,9 @@ export function createFrameworkComponentHmrPlugin({
           }
         };
 
+        const visited = new Set<string>();
         for (const module of modules) {
-          collectModuleEntries(module, new Set());
+          collectModuleEntries(module, visited);
         }
 
         if (fastRefreshEvent && pageIdToFastRefreshComponentsMap.size > 0) {

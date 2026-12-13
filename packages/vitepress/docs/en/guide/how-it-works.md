@@ -16,6 +16,12 @@
 
 This keeps the static-site shape intact and moves rendering decisions to the component boundary instead of introducing a separate frontend application for the whole page.
 
+### What pages can share
+
+During a production build, pages that import the same components under the same names, in the same order and with the same rendering directives can share compiled bundles. For example, two guides can each render `<Counter client:load />` with different initial values. Each page still gets its own render IDs, props, server-rendered HTML and page metadata. The next build compiles the components again.
+
+Ordinary Markdown pages still receive the shared runtime preloads in SPA mode. During development, editing only the props of a mounted React component can preserve its state when its import, position and rendering directive stay the same. Removing the last React script clears the page's component references so later edits can proceed as ordinary Markdown updates.
+
 When two pages share a loader, each page registers its own components. Leaving a page unmounts its React roots, so effects can remove listeners and cancel timers. Each island also has a distinct React ID prefix. Use `useId()` for label and field pairs, even if the same component appears more than once.
 
 ### Building and deploying pages

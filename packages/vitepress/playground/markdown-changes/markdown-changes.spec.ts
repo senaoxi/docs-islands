@@ -150,6 +150,37 @@ describe('Markdown Content Changes HMR', () => {
   describe('Render Container Content Changes', () => {
     const hmrTestFilePath = path.join(__dirname, 'hmr-test.md');
 
+    test('keeps the mounted React counter when only its props change', async () => {
+      const content = `# Edit a prop
+
+<script lang="react">
+  import HelloWorld from '../components/react/HelloWorld.tsx';
+</script>
+
+<HelloWorld client:load uniqueid="before-edit" />`;
+      try {
+        await restoreHMRTestPage(
+          hmrTestFilePath,
+          content,
+          '/markdown-changes/hmr-test',
+        );
+        const before = page.locator('[data-unique-id="before-edit"] > button');
+        await before.click();
+        await expect.poll(() => before.textContent()).toBe('Count: 1');
+
+        await modifyFileAndWaitForHMR(
+          hmrTestFilePath,
+          content.replace('before-edit', 'after-edit'),
+        );
+        const after = page.locator('[data-unique-id="after-edit"] > button');
+        await expect.poll(() => after.textContent()).toBe('Count: 1');
+        await after.click();
+        await expect.poll(() => after.textContent()).toBe('Count: 2');
+      } finally {
+        await restoreFileContent(hmrTestFilePath, originalMarkdownContent);
+      }
+    });
+
     test('Should handle render directive change from client:only to ssr:only (one-to-one)', async () => {
       const originalContent = `# HMR Test Page
 

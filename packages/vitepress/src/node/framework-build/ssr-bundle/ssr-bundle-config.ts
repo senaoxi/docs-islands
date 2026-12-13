@@ -64,7 +64,7 @@ export function createSSRBundleConfig(
       },
       outDir: ssrTempDir,
       emptyOutDir: true,
-      write: true,
+      write: false,
       target: 'es2020',
       minify: false,
       assetsInlineLimit: 4096,

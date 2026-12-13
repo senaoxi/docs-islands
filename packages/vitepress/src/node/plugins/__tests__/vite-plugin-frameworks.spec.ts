@@ -76,6 +76,41 @@ describe('node/plugins', () => {
     expect(result).toBe('export const dir = "/workspace/src";');
   });
 
+  it('completes an ordinary Markdown update without waiting for a future compilation', async () => {
+    const renderController = new RenderController();
+    const plugin = createFrameworkMarkdownHmrPlugin({
+      framework: 'react',
+      frameworkParserManager: {
+        transformMarkdown: async (code: string) => ({ code, map: null }),
+      } as unknown as RenderingFrameworkParserManager,
+      loggerScopeId: 'test-logger-scope',
+      name: 'test:markdown-hmr',
+      renderController,
+      resolution: {
+        createRuntimeResolver: () => ({}),
+      } as unknown as RenderingModuleResolution,
+      siteConfig: { srcDir: '/docs' } as never,
+      wsEvent: REACT_HMR_EVENT_NAMES.markdownPrepare,
+    });
+    const ctx = {
+      file: '/docs/guide.md',
+      modules: [],
+      read: async () => '# Plain Markdown',
+      server: {
+        pluginContainer: { resolveId: vi.fn() },
+        ws: { send: vi.fn() },
+      },
+    } as unknown as HmrContext;
+    await expect(getHotUpdateHandler(plugin)(ctx)).resolves.toBe(ctx.modules);
+    expect(
+      renderController.hasCompilationContainerByMarkdownModuleId(
+        'react',
+        ctx.file,
+      ),
+    ).toBe(false);
+    expect(ctx.server.ws.send).not.toHaveBeenCalled();
+  });
+
   it('reuses the shared markdown HMR plugin to refresh framework import state', async () => {
     const framework = 'react';
     const renderController = new RenderController();

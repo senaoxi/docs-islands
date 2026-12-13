@@ -28,6 +28,17 @@ export type FrameworkScopedUsedSnippetContainerMap = Map<
   Map<string, UsedSnippetContainerType>
 >;
 
+interface ComponentPageIndex {
+  ssrOnlyComponentFullPathToPageIdAndImportedNameMap: ReadonlyMap<
+    string,
+    ReadonlySet<string>
+  >;
+  nonSSROnlyComponentFullPathToPageIdAndImportedNameMap: ReadonlyMap<
+    string,
+    ReadonlySet<string>
+  >;
+}
+
 interface ClientPageChunk {
   outputPath: string;
   code: string;
@@ -48,6 +59,8 @@ export function createEmptyCompilationContainer(): CompilationContainerType {
 }
 
 export class RenderController<TBuildMetrics = unknown> {
+  // Component edits reuse the last published compilation until a page changes.
+  readonly #componentPages = new Map<string, ComponentPageIndex>();
   readonly #markdownModuleIdToCompilationContainerMap = new Map<
     string,
     FrameworkScopedCompilationContainerMap
@@ -215,7 +228,9 @@ export class RenderController<TBuildMetrics = unknown> {
       return;
     }
 
-    frameworkMap.delete(framework);
+    if (frameworkMap.delete(framework)) {
+      this.#componentPages.delete(framework);
+    }
 
     if (frameworkMap.size === 0) {
       this.#markdownModuleIdToCompilationContainerMap.delete(markdownModuleId);
@@ -243,6 +258,7 @@ export class RenderController<TBuildMetrics = unknown> {
     )!;
 
     if (!frameworkMap.has(framework)) {
+      this.#componentPages.delete(framework);
       const pendingPromise = new Promise<CompilationContainerType>(
         (resolve) => {
           this.getPendingCompilationResolverMapByMarkdownModuleId(
@@ -260,16 +276,13 @@ export class RenderController<TBuildMetrics = unknown> {
 
   public async getComponentFullPathToPageIdAndImportedNameMap(
     framework: string,
-  ): Promise<{
-    ssrOnlyComponentFullPathToPageIdAndImportedNameMap: Map<
-      string,
-      Set<string>
-    >;
-    nonSSROnlyComponentFullPathToPageIdAndImportedNameMap: Map<
-      string,
-      Set<string>
-    >;
-  }> {
+  ): Promise<ComponentPageIndex> {
+    const cached = this.#componentPages.get(framework);
+    if (cached) {
+      return cached;
+    }
+
+    let waitedForCompilation = false;
     const ssrOnlyComponentFullPathToPageIdAndImportedNameMap = new Map<
       string,
       Set<string>
@@ -288,6 +301,7 @@ export class RenderController<TBuildMetrics = unknown> {
         continue;
       }
 
+      waitedForCompilation ||= compilationContainer instanceof Promise;
       const compilationContainerResult =
         compilationContainer instanceof Promise
           ? await compilationContainer
@@ -334,10 +348,16 @@ export class RenderController<TBuildMetrics = unknown> {
       }
     }
 
-    return {
+    const index = {
       ssrOnlyComponentFullPathToPageIdAndImportedNameMap,
       nonSSROnlyComponentFullPathToPageIdAndImportedNameMap,
     };
+    // An awaited compilation could race with other page edits. Only publish
+    // snapshots assembled synchronously from settled containers.
+    if (!waitedForCompilation) {
+      this.#componentPages.set(framework, index);
+    }
+    return index;
   }
 
   public setCompilationContainer(
@@ -345,6 +365,7 @@ export class RenderController<TBuildMetrics = unknown> {
     markdownModuleId: string,
     compilationContainer: CompilationContainerType,
   ): void {
+    this.#componentPages.delete(framework);
     this.getCompilationContainerMapByMarkdownModuleId(
       markdownModuleId,
       true,

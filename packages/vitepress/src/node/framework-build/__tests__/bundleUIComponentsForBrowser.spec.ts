@@ -8,9 +8,17 @@ import {
   setScopedLoggerConfig as setLoggerConfigForScope,
 } from 'logaria/core';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'pathe';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { reactAdapter } from '../../adapters/react/adapter';
 import { resolveConfig } from '../../core/resolve-config';
 import { setVitePressLoggerTreeShakingEnabled } from '../../core/vite-plugin-logger-tree-shaking';
@@ -459,6 +467,76 @@ describe('bundleUIComponentsForBrowser', () => {
     ).toBe(true);
     expect(loaderScriptContent).toContain('MultiExportAlpha');
     expect(loaderScriptContent).toContain('MultiExportBeta');
+  });
+
+  it('shares browser assets without sharing page IDs, HTML or rendering directives', async () => {
+    const plugins = vi.spyOn(reactAdapter, 'browserBundlerPlugins');
+    const cache = new Map();
+    const build = (
+      id: string,
+      html: string,
+      directive: 'client:load' | 'ssr:only' = 'client:load',
+    ) =>
+      bundleUIComponentsForBrowser(
+        config,
+        [
+          {
+            componentName: 'Card',
+            componentPath: multiExportComponentPath,
+            importReference: {
+              identifier: multiExportComponentPath,
+              importedName: 'MultiExportAlpha',
+            },
+            pendingRenderIds: new Set([id]),
+            renderDirectives: new Set([directive]),
+          },
+        ],
+        new Map([
+          [
+            id,
+            {
+              props: new Map(),
+              renderComponent: 'Card',
+              renderId: id,
+              renderDirective: directive,
+              ssrHtml: html,
+              useSpaSyncRender: directive === 'ssr:only',
+            },
+          ],
+        ]),
+        reactAdapter,
+        TEST_LOGGER_SCOPE_ID,
+        cache,
+      );
+    const literal = '<div>` ${missing} \\ \r\n</div>';
+    const [first, second] = await Promise.all([
+      build('first', '<span>one</span>'),
+      build('second', literal),
+    ]);
+    expect(plugins).toHaveBeenCalledTimes(1);
+    expect(second.loaderScript).toBe(first.loaderScript);
+    expect(second.ssrInjectScript).not.toBe(first.ssrInjectScript);
+    expect(second.buildMetrics.renderInstances?.[0].renderId).toBe('second');
+    const target = { innerHTML: '' };
+    const querySelector = vi.fn(() => target);
+    vi.stubGlobal('document', { querySelector });
+    try {
+      const injection = await import(
+        pathToFileURL(join(config.outDir, second.ssrInjectScript)).href
+      );
+      injection.__SSR_INJECT_CODE__();
+      expect(querySelector).toHaveBeenCalledWith('[__RENDER_ID__="second"]');
+      expect(target.innerHTML).toBe(literal);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const ssr = await build('third', '<div>three</div>', 'ssr:only');
+    expect(plugins).toHaveBeenCalledTimes(2);
+    expect(ssr.buildMetrics.components).toHaveLength(0);
+    expect(ssr.buildMetrics.spaSyncEffects?.components[0].renderIds).toEqual([
+      'third',
+    ]);
+    expect(ssr.ssrInjectScript).toBe('');
   });
 
   it('tree-shakes suppressed static logger literals from browser bundles', async () => {

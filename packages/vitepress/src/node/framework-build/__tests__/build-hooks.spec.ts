@@ -281,6 +281,54 @@ describe('registerUIFrameworkBuildHooks', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('shares preload work, retries failed requests and preserves customized HTML', async () => {
+    const buildModulePreloadPaths = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('temporary failure'))
+      .mockResolvedValue(['/assets/chunks/framework.js']);
+    const config = createConfig();
+    config.wrapBaseUrl = (src) => `/guide${src}`;
+    const site = {
+      transformHtml: async (html: string) => html.replace('before', 'after'),
+    };
+    registerUIFrameworkBuildHooks(
+      site,
+      config,
+      createResolution(),
+      new RenderController(),
+      {
+        adapter: { ...createAdapter(), buildModulePreloadPaths },
+        loggerScopeId: TEST_LOGGER_SCOPE_ID,
+        preloadFrameworkRuntimeOnEveryPage: true,
+        siteDevtoolsEnabled: false,
+      },
+    );
+    const run = (html: string) =>
+      (site as any).transformHtml(html, htmlId, {
+        page: 'guide/page.md',
+        siteConfig: {},
+      });
+    const doc =
+      '<!DOCTYPE html><html><head><title>before</title></head><body><pre>  text</pre></body></html>';
+    await expect(run(doc)).rejects.toThrow('temporary failure');
+    const [page, fragment, script] = await Promise.all([
+      run(doc),
+      run('<main>before</main>'),
+      run(doc.replace('<title>', '<script>let s="</head>"</script><title>')),
+    ]);
+    expect(buildModulePreloadPaths).toHaveBeenCalledTimes(2);
+    for (const html of [page, fragment, script]) {
+      expect(html).toContain('after');
+      expect(html).toContain('href="/guide/assets/chunks/framework.js"');
+      expect(html).toContain('href="/guide/assets/chunks/shared.js"');
+    }
+    expect(page).toContain('<pre>  text</pre>');
+    expect(fragment).toContain('<body><main>after</main>');
+    expect(script).toContain('<script>let s="</head>"</script>');
+    expect(mocks.bundleBrowser).not.toHaveBeenCalled();
+    expect(mocks.bundleSSR).not.toHaveBeenCalled();
+  });
+
   it('renders each occurrence of one template with its own props and stable ID', async () => {
     const controller = createRenderController();
     const templateId = '12345678';

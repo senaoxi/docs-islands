@@ -1,5 +1,6 @@
 import type { PageBuildMetrics } from '#dep-types/page';
 import { VITEPRESS_RUNTIME_LOG_GROUPS } from '#shared/constants/log-groups/runtime';
+import { REACT_DEV_ROOT_KEY } from '#shared/constants/react-hmr';
 import { RenderController } from '@docs-islands/core/node/render-controller';
 import {
   RENDER_STRATEGY_ATTRS,
@@ -125,6 +126,16 @@ function __update_render_metric__(patch) {
   });
 }
 
+function __mount_react_root__(element, Component, props, renderMode, renderId) {
+  const children = <Component {...props} />;
+  const options = { identifierPrefix: renderId };
+  const root = renderMode === 'render'
+    ? __react_client_render__(element, options)
+    : __react_hydrate__(element, children, options);
+  element[Symbol.for(${JSON.stringify(REACT_DEV_ROOT_KEY)})] = { root, component: Component };
+  if (renderMode === 'render') root.render(children);
+}
+
 const clientVisibleObserver = new IntersectionObserver((entries) => {
   entries.forEach((entry) => {
     if (entry.isIntersecting) {
@@ -152,12 +163,7 @@ const clientVisibleObserver = new IntersectionObserver((entries) => {
           visibleAt: renderStart
         });
         try {
-          const options = { identifierPrefix: renderId };
-          if (renderMode === 'render') {
-            __react_client_render__(entry.target, options).render(<Component {...props} />);
-          } else {
-            __react_hydrate__(entry.target, <Component {...props} />, options);
-          }
+          __mount_react_root__(entry.target, Component, props, renderMode, renderId);
           const renderEnd = __site_debug_now__();
           const renderDurationMs = __get_dev_render_duration_ms__(renderStart, renderEnd);
           __log_dev_render_debug__({
@@ -392,11 +398,8 @@ function __renderTarget__(dom) {
 
   __start_transition__(() => {
     try {
-      const options = { identifierPrefix: renderId };
-      if (renderMode === 'render') {
-        __react_client_render__(dom, options).render(<__REACT_COMPONENT__ {...userProps} />);
-      } else if (renderDirective !== 'ssr:only') {
-        __react_hydrate__(dom, <__REACT_COMPONENT__ {...userProps} />, options);
+      if (renderMode === 'render' || renderDirective !== 'ssr:only') {
+        __mount_react_root__(dom, __REACT_COMPONENT__, userProps, renderMode, renderId);
       }
       const renderEnd = __site_debug_now__();
       const renderDurationMs = __get_dev_render_duration_ms__(renderStart, renderEnd);

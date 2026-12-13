@@ -158,11 +158,21 @@ VitePress 的 Rolldown 配置将声明的 runtime dependencies 和 peer dependen
 
 Adapter contract 与基于数组的编排提供了扩展点，但不能据此认定当前已经实现多个 UI 框架，或已有新增 adapter 的计划。
 
-### VitePress 页面输出
+### VitePress 构建和 HMR
 
 [集成插件](../../../packages/vitepress/src/node/core/integration-plugin.ts) 在 VitePress 解析完 CLI 参数和继承设置后更新共享站点配置。构建钩子按配置的后缀和 base 将改写后的 Markdown 名称转换为公开 URL。[解析器](../../../packages/vitepress/src/node/core/module-resolution.ts) 只移除一次 base。页面元数据的公开地址使用 URL 编码，磁盘路径使用解码后的名称。只有经过 `transformHtml` 的 HTML 文件才会注入清单，其中包括不含孤岛的 Markdown 页面。这样从 `public/` 复制的独立文件不会被改写。HTML 转换钩子没有返回值时保留输入。原有的 `buildEnd` 在资源写完后执行，可以使构建失败。
 
 编译产物和挂载实例的生命周期不同。模板重复出现时，每个实例都有独立的渲染 ID、属性和 React ID 前缀。[页面运行时](../../../packages/core/src/client/docs-render-strategy.ts) 持有可见性观察器和已挂载的根。内容更新时，它比较实际容器，并丢弃已失效页面的异步结果。模块缓存可能比样式链接保留得更久，所以每次 SPA 导入页面时都要等待按顺序加载的样式。[页面脚本引用](../../../packages/vitepress/src/node/framework-build/page-chunks.ts) 必须反映最终注入的 HTML 和 CSS，不能只取原始 Markdown 的哈希。[构建钩子测试](../../../packages/vitepress/src/node/framework-build/__tests__/build-hooks.spec.ts) 同时覆盖 VitePress 内联和外置元数据。
+
+当文本中不可能包含已注册的脚本时，[`framework-parser.ts`](../../../packages/vitepress/src/node/core/framework-parser.ts) 会跳过 Markdown 解析。候选页面仍按 Markdown 块边界排除围栏代码示例。编辑时删除脚本必须清除旧编译结果，并让等待读取的调用方拿到结果。[Markdown HMR](../../../packages/vitepress/src/node/plugins/vite-plugin-framework-markdown-hmr.ts) 在读取前先检查容器是否存在，因为读取不存在的容器会创建一个普通页面可能永远无法兑现的 Promise。[Core](../../../packages/core/src/node/render-controller.ts) 按框架复用组件到页面的索引。新增、替换、删除编译结果或请求缺失的编译结果时，该框架的索引失效。构建索引期间如果发生异步等待，就不缓存该索引。
+
+[`build-hooks.ts`](../../../packages/vitepress/src/node/framework-build/build-hooks.ts) 在单次构建内复用预加载标签以及浏览器、SSR 和 MPA 产物。没有岛屿的标准页面可以直接插入预加载标签，保留正文原有的序列化形式。HTML 片段和 head 边界不明确的页面仍交给 HTML 解析器。按顺序匹配组件路径、本地名称、导入引用和指令集合后，各页共享同一个编译 Promise。失败后允许重试。复用的前提是单次构建期间源文件保持稳定。`buildEnd` 会清空这些缓存。
+
+复用范围限于编译产物。各页在独立目录执行 SSR 分块，隔离模块状态。属性、渲染 ID、CSS 关联、HTML 注入和指标仍按页计算。独立的 SSR 注入模块没有导入依赖，直接按内容哈希输出。[浏览器打包测试](../../../packages/vitepress/src/node/framework-build/__tests__/bundleUIComponentsForBrowser.spec.ts)和 [SSR 测试](../../../packages/vitepress/src/node/framework-build/__tests__/bundleUIComponentsForSSR.spec.ts)覆盖并发复用与隔离。插件钩子、完整构建和文件变更到浏览器更新的耗时需要分别测量，钩子的提速倍数不能代表整站。
+
+[React HMR](../../../packages/vitepress/src/client/adapters/react/react-hmr-after-update.ts) 对每次 Markdown 更新只处理一次。后续 Fast Refresh 不能重放这次更新。组件、导入、渲染 ID 和指令仍然相同时，已挂载的 React 根节点可以直接应用属性修改。[开发桥接层](../../../packages/vitepress/src/client/vitepress-dev-bridge.ts) 在同页延迟挂载前再次检查空容器，因为 HMR 可能已经恢复了根节点。[计数器测试](../../../packages/vitepress/playground/markdown-changes/markdown-changes.spec.ts)覆盖修改前后的状态及交互。
+
+[报告路径脱敏](../../../packages/vitepress/src/shared/site-devtools-ai.ts) 为同一个选项对象的有序锚点目录和相对路径前缀建立索引，不保留报告文本。锚点列表或顺序变化时索引失效。先匹配到的锚点优先，同一级祖先目录内优先匹配较长的重叠部分。UNC 共享路径和盘符路径仍使用路径库。[路径测试](../../../packages/vitepress/src/shared/__tests__/site-devtools-ai.spec.ts)覆盖这些边界。
 
 ## Logaria 边界
 

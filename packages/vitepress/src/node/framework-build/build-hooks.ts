@@ -43,7 +43,10 @@ import { getVitePressGroupLogger } from '../logger';
 import { generateSiteDevToolsAiBuildReports } from '../site-devtools/ai-build-reports';
 import type { UIFrameworkBuildAdapter } from './adapter';
 import { buildUIFrameworkIntegrationInMPA } from './buildUIFrameworkIntegrationInMPA';
-import { bundleUIComponentsForBrowser } from './bundleUIComponentsForBrowser';
+import {
+  type BrowserBundleCache,
+  bundleUIComponentsForBrowser,
+} from './bundleUIComponentsForBrowser';
 import { bundleUIComponentsForSSR } from './bundleUIComponentsForSSR';
 import { createPageChunkWriter } from './page-chunks';
 import {
@@ -51,8 +54,9 @@ import {
   injectPageMetafileReferences,
   resolveSiteDevToolsBuildReportPageContext,
 } from './page-metafile';
-import { getComponentBundleKey } from './shared';
+import { getComponentBundleKey, getOrBuild } from './shared';
 import { getSharedClientRuntimeMetafile } from './shared-client-runtime';
+import type { SSRBundleCache } from './ssr-bundle/ssr-bundle-orchestrator';
 
 const wrapBundleAssetMetrics = (
   metrics: BundleAssetMetric[],
@@ -414,50 +418,69 @@ export function registerUIFrameworkBuildHooks(
   const { framework } = adapter;
   const renderedHtmlPaths = new Set<string>();
   let pageResolver: RenderingStaticPageResolver | null = null;
+  const browserBundles: BrowserBundleCache = new Map();
+  const ssrBundles: SSRBundleCache = new Map();
+  const preloads = new Map<string, Promise<string>>();
+  const mpaBundles = new Map<
+    string,
+    ReturnType<typeof buildUIFrameworkIntegrationInMPA>
+  >();
 
   const { buildEnd, transformHtml } = vitepressConfig;
   /**
    * Preload framework runtimes plus the shared client runtime so the page can begin
    * resolving adapter-wide dependencies before the actual per-page loader executes.
    */
-  const injectFrameworkModulePreload = async ($: CheerioAPI) => {
-    const { assetsDir, wrapBaseUrl } = config;
-    const { fileName } = await getSharedClientRuntimeMetafile(loggerScopeId);
-    const frameworkModulePreloads =
-      (await adapter.buildModulePreloadPaths?.({
-        assetsDir,
-      })) ?? [];
-    const preloadPaths = [
-      ...frameworkModulePreloads,
-      join('/', assetsDir, `chunks/${fileName}`),
-    ];
+  const frameworkPreloadTags = () =>
+    getOrBuild(preloads, framework, async () => {
+      const { assetsDir, wrapBaseUrl } = config;
+      const { fileName } = await getSharedClientRuntimeMetafile(loggerScopeId);
+      const frameworkModulePreloads =
+        (await adapter.buildModulePreloadPaths?.({
+          assetsDir,
+        })) ?? [];
+      const preloadPaths = [
+        ...frameworkModulePreloads,
+        join('/', assetsDir, `chunks/${fileName}`),
+      ];
 
-    if (preloadPaths.length === 0) {
-      return;
-    }
-
-    $('head').append(
-      preloadPaths
+      return preloadPaths
         .map(
           (src) =>
-            `<link rel="modulepreload" href="${wrapBaseUrl(src)}" crossorigin>`,
+            `<link rel="modulepreload" href="${wrapBaseUrl(src)}" crossorigin="">`,
         )
-        .join('\n'),
-    );
+        .join('\n');
+    });
+
+  const transformWithoutIslands = async (html: string) => {
+    const tags =
+      !config.mpa && preloadFrameworkRuntimeOnEveryPage
+        ? await frameworkPreloadTags()
+        : '';
+    // Only splice a complete, unambiguous VitePress document. Fragments and
+    // custom HTML (including literal </head> in a script) retain DOM handling.
+    const end = html.indexOf('</head>');
+    if (
+      end !== -1 &&
+      html.startsWith('<!DOCTYPE html>') &&
+      html.includes('<head>') &&
+      /^<\/head>\s*<body[\s>]/.test(html.slice(end)) &&
+      !html.includes('</head>', end + 7)
+    ) {
+      return tags ? html.slice(0, end) + tags + html.slice(end) : html;
+    }
+    const $ = load(html);
+    if (tags) $('head').append(tags);
+    return $.html();
   };
 
   // Complex HTML transformation hook that coordinates SSR integration and metrics collection
   // eslint-disable-next-line complexity
   vitepressConfig.transformHtml = async (html, id, ctx) => {
     const { cleanUrls, mpa, srcDir, wrapBaseUrl } = config;
-    const Logger = getVitePressGroupLogger(
-      VITEPRESS_BUILD_LOG_GROUPS.frameworkBuildTransformHtml,
-      loggerScopeId,
-    );
     const source =
       (await transformHtml?.call(ctx.siteConfig, html, id, ctx)) || html;
     renderedHtmlPaths.add(id);
-    const $ = load(source);
 
     if (!pageResolver) {
       pageResolver = resolution.createStaticResolver(ctx.siteConfig);
@@ -472,10 +495,7 @@ export function registerUIFrameworkBuildHooks(
         resolvedId,
       )
     ) {
-      if (!mpa && preloadFrameworkRuntimeOnEveryPage) {
-        await injectFrameworkModulePreload($);
-      }
-      return $.html();
+      return transformWithoutIslands(source);
     }
 
     const compilationContainer =
@@ -486,24 +506,25 @@ export function registerUIFrameworkBuildHooks(
     const importsByLocalName = compilationContainer.importsByLocalName;
 
     if (importsByLocalName.size === 0) {
-      if (!mpa && preloadFrameworkRuntimeOnEveryPage) {
-        await injectFrameworkModulePreload($);
-      }
-      return $.html();
+      return transformWithoutIslands(source);
     }
 
+    const $ = load(source);
     const elementsToRender = $(
       `[${RENDER_STRATEGY_CONSTANTS.renderComponent.toLowerCase()}]`,
     );
 
     if (elementsToRender.length === 0) {
       if (!mpa && preloadFrameworkRuntimeOnEveryPage) {
-        await injectFrameworkModulePreload($);
+        $('head').append(await frameworkPreloadTags());
       }
       return $.html();
     }
 
-    const pageUsesFramework = elementsToRender.length > 0;
+    const Logger = getVitePressGroupLogger(
+      VITEPRESS_BUILD_LOG_GROUPS.frameworkBuildTransformHtml,
+      loggerScopeId,
+    );
     const clientScripts = new Set<string>();
     const {
       clientComponentsToBundle,
@@ -538,6 +559,7 @@ export function registerUIFrameworkBuildHooks(
           usedSnippetContainer,
           adapter,
           loggerScopeId,
+          ssrBundles,
         );
 
         for (const [renderId, html] of renderedComponents.entries()) {
@@ -576,6 +598,7 @@ export function registerUIFrameworkBuildHooks(
           usedSnippetContainer,
           adapter,
           loggerScopeId,
+          browserBundles,
         );
 
         for (const [, usedSnippet] of usedSnippetContainer) {
@@ -646,12 +669,12 @@ export function registerUIFrameworkBuildHooks(
 
     if (clientScripts.size > 0) {
       if (mpa) {
-        const { entryPoint, modulePreloads } =
-          await buildUIFrameworkIntegrationInMPA(
-            config,
-            adapter,
-            loggerScopeId,
-          );
+        const { entryPoint, modulePreloads } = await getOrBuild(
+          mpaBundles,
+          framework,
+          () =>
+            buildUIFrameworkIntegrationInMPA(config, adapter, loggerScopeId),
+        );
         if (modulePreloads.length > 0) {
           const preloadTags = modulePreloads
             .map(
@@ -677,14 +700,18 @@ export function registerUIFrameworkBuildHooks(
 
     // Keep the fast path cheap by skipping framework preloads unless the adapter
     // explicitly opts into site-wide runtime preloads or the page actually uses the framework.
-    if (!mpa && (pageUsesFramework || preloadFrameworkRuntimeOnEveryPage)) {
-      await injectFrameworkModulePreload($);
+    if (!mpa) {
+      $('head').append(await frameworkPreloadTags());
     }
 
     return $.html();
   };
 
   vitepressConfig.buildEnd = async (siteConfig) => {
+    browserBundles.clear();
+    ssrBundles.clear();
+    preloads.clear();
+    mpaBundles.clear();
     const buildFinalizeElapsed = createElapsedTimer();
     const {
       assetsDir,

@@ -1,7 +1,68 @@
 import { describe, expect, it } from 'vitest';
-import { RenderController } from '../render-controller';
+import {
+  createEmptyCompilationContainer,
+  RenderController,
+} from '../render-controller';
 
 describe('RenderController', () => {
+  it('invalidates the component index on replacement, deletion and pending compilations', async () => {
+    const controller = new RenderController();
+    const lookup = () =>
+      controller.getComponentFullPathToPageIdAndImportedNameMap('react');
+    const page = '/guide.md';
+    const compilation = createEmptyCompilationContainer();
+    compilation.importsByLocalName.set('Card', {
+      identifier: '/card.tsx',
+      importedName: 'default',
+    });
+    controller.setCompilationContainer('react', page, compilation);
+    const first = await lookup();
+    await expect(lookup()).resolves.toBe(first);
+    controller.setCompilationContainer(
+      'solid',
+      page,
+      createEmptyCompilationContainer(),
+    );
+    await expect(lookup()).resolves.toBe(first);
+
+    controller.setCompilationContainer('react', page, {
+      ...compilation,
+      ssrOnlyComponentNames: new Set(['Card']),
+    });
+    const replaced = await lookup();
+    expect(
+      replaced.nonSSROnlyComponentFullPathToPageIdAndImportedNameMap.size,
+    ).toBe(0);
+    expect(
+      replaced.ssrOnlyComponentFullPathToPageIdAndImportedNameMap.has(
+        '/card.tsx',
+      ),
+    ).toBe(true);
+    controller.deleteCompilationContainerByMarkdownModuleId('react', page);
+    const deleted = await lookup();
+    expect(
+      deleted.ssrOnlyComponentFullPathToPageIdAndImportedNameMap.size,
+    ).toBe(0);
+
+    const pending = controller.getCompilationContainerByMarkdownModuleId(
+      'react',
+      page,
+    );
+    const reading = lookup();
+    controller.setCompilationContainer('react', page, compilation);
+    controller.getPendingCompilationContainerResolver('react', page)!(
+      compilation,
+    );
+    controller.deletePendingCompilationContainerResolver('react', page);
+    await pending;
+    const resolved = await reading;
+    expect(
+      resolved.nonSSROnlyComponentFullPathToPageIdAndImportedNameMap.has(
+        '/card.tsx',
+      ),
+    ).toBe(true);
+  });
+
   it('tracks imported components by SSR-only and non-SSR-only usage', async () => {
     const controller = new RenderController();
     controller.setCompilationContainer('react', '/guide/page.md', {

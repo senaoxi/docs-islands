@@ -44,7 +44,8 @@ class DefaultRenderingStaticPageResolver
   private readonly base: string;
   private readonly srcDir: string;
   private readonly cleanUrls: boolean;
-  private readonly pages = new Set<string>();
+  private pages: string[];
+  private pageIndex?: Set<string>;
   private rewrites: SiteConfig<DefaultTheme.Config>['rewrites'] = {
     map: {},
     inv: {},
@@ -63,11 +64,7 @@ class DefaultRenderingStaticPageResolver
     this.base = base;
     this.cleanUrls = config.site.cleanUrls ?? false;
 
-    if (config.pages) {
-      for (const page of config.pages) {
-        this.pages.add(page);
-      }
-    }
+    this.pages = config.pages ?? [];
 
     if (config.rewrites) {
       this.rewrites = config.rewrites;
@@ -147,10 +144,8 @@ class DefaultRenderingStaticPageResolver
     this.cachedResolvedIds.clear();
 
     if (config.pages) {
-      this.pages.clear();
-      for (const page of config.pages) {
-        this.pages.add(page);
-      }
+      this.pages = config.pages;
+      this.pageIndex = undefined;
     }
 
     if (config.rewrites) {
@@ -177,7 +172,9 @@ class DefaultRenderingStaticPageResolver
     const normalizedPath = normalizePath(filePath);
     const relativePath = relative(this.srcDir, normalizedPath);
 
-    if (this.pages.has(relativePath)) {
+    // Component HMR maps files to URLs and never needs the reverse lookup.
+    this.pageIndex ??= new Set(this.pages);
+    if (this.pageIndex.has(relativePath)) {
       return normalizedPath;
     }
 

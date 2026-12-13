@@ -148,6 +148,42 @@ describe('RenderingFrameworkParserManager', () => {
     expect(calls).toEqual(['parse:react', 'transform:react']);
   });
 
+  it('settles waiting readers and clears the last script on a plain Markdown edit', async () => {
+    const manager = new RenderingFrameworkParserManager(getTestLoggerScopeId);
+    const calls: string[] = [];
+    const { parser, controller } = createFakeParser({
+      framework: 'react',
+      lang: 'react',
+      calls,
+    });
+    manager.registerParser(parser);
+    const id = '/guide/change.md';
+    const transform = (text: string) =>
+      manager.transformMarkdown(text, id, createTestModuleResolver());
+    const waiting = controller.getCompilationContainerByMarkdownModuleId(
+      'react',
+      id,
+    );
+    await transform('# No components');
+    await expect(waiting).resolves.toEqual(createEmptyCompilationContainer());
+    const example = '<SCRIPT lang=react>import Card from "./Card"</SCRIPT>';
+    await transform(`${example}\n\n<Card />`);
+    expect(calls).toEqual(['parse:react', 'transform:react']);
+    await transform('# Plain again');
+    expect(
+      controller.getCompilationContainerByMarkdownModuleId('react', id),
+    ).toEqual(createEmptyCompilationContainer());
+    expect(
+      controller.getUsedSnippetContainerByMarkdownModuleId('react', id)?.size,
+    ).toBe(0);
+    const fenced = `~~~html\n${example}\n~~~`;
+    await expect(transform(fenced)).resolves.toEqual({
+      code: fenced,
+      map: null,
+    });
+    expect(calls).toHaveLength(2);
+  });
+
   it('runs registered parsers in order and stores framework-scoped containers for mixed pages', async () => {
     const calls: string[] = [];
     const manager = new RenderingFrameworkParserManager(getTestLoggerScopeId);

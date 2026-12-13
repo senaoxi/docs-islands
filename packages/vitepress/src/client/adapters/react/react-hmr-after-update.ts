@@ -349,8 +349,14 @@ export const applyReactMarkdownAfterUpdate = async (
             props,
           );
 
-          // Component reference remains the same, but props changed.
-          if (hasAttrChanged) {
+          // A mounted root can apply prop edits directly. Rehydrating it would
+          // replace live state with a second copy of the server markup.
+          const canRerender =
+            renderDirective !== 'ssr:only' &&
+            props.get(renderDirectiveAttr) === renderDirective &&
+            !reusedEffectElementRenderIds.has(renderId) &&
+            getReactRenderRoot(current);
+          if (hasAttrChanged && !canRerender) {
             if (renderUpdates[renderComponent]) {
               renderUpdates[renderComponent].effectElements.push(element);
             } else {
@@ -362,9 +368,13 @@ export const applyReactMarkdownAfterUpdate = async (
               };
             }
           } else {
-            // If the component reference and props haven't changed, reuse the already-rendered DOM.
+            // Reuse the mounted root or restore an unchanged container.
             reusedEffectElementRenderIds.add(renderId);
-            if (current === element) {
+            if (current !== element) {
+              syncRenderContainerAttrs(current, element);
+              renderIdToReuseRenderedElements.set(renderId, current);
+            }
+            if (current === element || hasAttrChanged) {
               rerenderExistingRoots[renderId] = {
                 component: reusableComponent,
                 source: path,
@@ -373,9 +383,6 @@ export const applyReactMarkdownAfterUpdate = async (
                 renderDirective,
                 props: collectComponentProps(element),
               };
-            } else {
-              syncRenderContainerAttrs(current, element);
-              renderIdToReuseRenderedElements.set(renderId, current);
             }
           }
         } else {

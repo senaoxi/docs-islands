@@ -39,6 +39,8 @@ import type {
 } from './adapter';
 import {
   createComponentEntryModules,
+  getComponentGroupKey,
+  getOrBuild,
   isGeneratedComponentEntryModule,
   isOutputAsset,
   isOutputChunk,
@@ -1016,47 +1018,52 @@ async function bundleRuntimeModuleWithVite(
   }
 }
 
+// This module contains only selectors and rendered HTML. It has no imports
+// to resolve or framework code to transform, so emit the ESM entry directly.
+function writeSsrInjection(
+  { assetsDir, outDir }: ConfigType,
+  patches: string[],
+): RuntimeBundleMetric | null {
+  if (patches.length === 0) return null;
+
+  const code = `export function __SSR_INJECT_CODE__(){let e;${patches.join('')}}\n`;
+  const hash = createHash('sha256').update(code).digest('hex').slice(0, 8);
+  const fileName = join(assetsDir, `ssr-inject-code.${hash}.js`);
+  const output = resolveSafeOutputPath(outDir, fileName);
+  fs.mkdirSync(dirname(output), { recursive: true });
+  fs.writeFileSync(output, code);
+  const entryFile = join('/', fileName);
+  const totalBytes = Buffer.byteLength(code);
+  return {
+    entryFile,
+    totalBytes,
+    files: [{ file: entryFile, bytes: totalBytes, type: 'js' }],
+  };
+}
+
+interface BrowserBundleAssets {
+  componentBuildMetrics: ComponentBuildMetric[];
+  componentEntries: { componentName: string; componentPath: string }[];
+  cssBundlePaths: string[];
+  modulePreloads: string[];
+  preRenderComponentNameToCssBundlePathsMap: Map<string, Set<string>>;
+  outputMetricMap: Map<string, BuildOutputMetric>;
+  loaderBuildResult: Awaited<ReturnType<typeof bundleRuntimeModuleWithVite>>;
+}
+
+export type BrowserBundleCache = Map<string, Promise<BrowserBundleAssets>>;
+
 // Complex build orchestration function that coordinates Vite bundling, asset processing,
 // and metrics collection. The complexity is inherent to the build pipeline.
-/* eslint-disable max-lines-per-function, complexity */
-export async function bundleUIComponentsForBrowser(
+/* eslint-disable max-lines-per-function */
+async function buildBrowserAssets(
   config: ConfigType,
   components: ComponentBundleInfo[],
-  usedSnippetContainer: Map<string, UsedSnippetContainerType>,
   adapter: UIFrameworkBuildAdapter,
   loggerScopeId: string,
-): Promise<{
-  buildMetrics: PageBuildMetrics;
-  loaderScript: string;
-  modulePreloads: string[];
-  cssBundlePaths: string[];
-  ssrInjectScript: string;
-}> {
-  const Logger = getVitePressGroupLogger(
-    VITEPRESS_BUILD_LOG_GROUPS.frameworkBrowserBundle,
-    loggerScopeId,
-  );
+): Promise<BrowserBundleAssets> {
   const { base, srcDir, assetsDir, outDir, wrapBaseUrl, cleanUrls, cacheDir } =
     config;
-  if (components.length === 0) {
-    return {
-      buildMetrics: {
-        components: [],
-        framework: adapter.framework,
-        loader: null,
-        spaSyncEffects: null,
-        ssrInject: null,
-        totalEstimatedComponentBytes: 0,
-      },
-      loaderScript: '',
-      modulePreloads: [],
-      cssBundlePaths: [],
-      ssrInjectScript: '',
-    };
-  }
-
-  Logger.info(`bundling ${adapter.framework} UI components for browser`);
-  const bundleElapsed = createElapsedTimer();
   const preparedEntryModules = createComponentEntryModules({
     cacheDir,
     components,
@@ -1133,7 +1140,6 @@ export async function bundleUIComponentsForBrowser(
       assetsBundlePath: string[];
       loaderImportedName: UIFrameworkClientLoaderEntry['loaderImportedName'];
       modulePath: string;
-      pendingRenderIds: Set<string>;
       renderDirectives: ComponentBundleInfo['renderDirectives'];
       styleSourcePaths: string[];
     }[] = [];
@@ -1200,7 +1206,6 @@ export async function bundleUIComponentsForBrowser(
           assetsBundlePath: publicAssetsBundlePaths,
           loaderImportedName: 'default',
           modulePath: componentModuleRelativePath,
-          pendingRenderIds: clientComponentInfo.pendingRenderIds,
           renderDirectives: clientComponentInfo.renderDirectives,
           styleSourcePaths,
         });
@@ -1387,54 +1392,6 @@ export async function bundleUIComponentsForBrowser(
       },
     );
 
-    const ssrInjectCodeSnippet: string[] = [];
-    for (const [renderId, usedSnippet] of usedSnippetContainer.entries()) {
-      if (usedSnippet.ssrHtml && !usedSnippet.useSpaSyncRender) {
-        if (ssrInjectCodeSnippet.length === 0) {
-          ssrInjectCodeSnippet.push(
-            'export const __SSR_INJECT_CODE__ = () => {',
-          );
-        }
-        ssrInjectCodeSnippet.push(`
-          const __SSR_DOM_${usedSnippet.renderId}__ = document.querySelector('[${RENDER_STRATEGY_CONSTANTS.renderId}="${renderId}"]');
-          if (__SSR_DOM_${usedSnippet.renderId}__) {
-            __SSR_DOM_${usedSnippet.renderId}__.innerHTML = \`${usedSnippet.ssrHtml}\`;
-          }
-          `);
-      } else if (usedSnippet.useSpaSyncRender) {
-        /**
-         * When rendering using the spa:sync-render instruction,
-         * if not rendered with the client:only strategy,
-         * the page rendering in route switching scenarios needs to wait
-         * until the corresponding rendering component's styles are loaded before rendering.
-         */
-        if (
-          preRenderComponentNameToCssBundlePathsMap.has(
-            usedSnippet.renderComponent,
-          )
-        ) {
-          usedSnippet.ssrCssBundlePaths =
-            preRenderComponentNameToCssBundlePathsMap.get(
-              usedSnippet.renderComponent,
-            );
-        }
-      }
-    }
-    const spaSyncEffects = createSpaSyncBuildEffects(
-      usedSnippetContainer,
-      outputMetricMap,
-    );
-    const renderInstances = createRenderInstanceMetrics(
-      componentEntries,
-      srcDir,
-      usedSnippetContainer,
-      outputMetricMap,
-    );
-
-    if (ssrInjectCodeSnippet.length > 0) {
-      ssrInjectCodeSnippet.push('};');
-    }
-
     /**
      * Keep the framework-specific runtime source outside the shared framework
      * build layer so adding a new UI framework does not require changing
@@ -1458,20 +1415,103 @@ export async function bundleUIComponentsForBrowser(
       },
     );
 
-    let ssrInjectScriptRelativePath = '';
-    let ssrInjectMetric: RuntimeBundleMetric | null = null;
-    if (ssrInjectCodeSnippet.length > 0) {
-      const ssrInjectBuildResult = await bundleRuntimeModuleWithVite(
-        config,
-        loggerScopeId,
-        {
-          entryFileBaseName: 'ssr-inject-code',
-          source: ssrInjectCodeSnippet.join('\n'),
-        },
-      );
-      ssrInjectScriptRelativePath = ssrInjectBuildResult.entryFile;
-      ssrInjectMetric = ssrInjectBuildResult.metric;
+    return {
+      componentBuildMetrics,
+      componentEntries,
+      cssBundlePaths,
+      modulePreloads,
+      preRenderComponentNameToCssBundlePathsMap,
+      outputMetricMap,
+      loaderBuildResult,
+    };
+  } finally {
+    fs.rmSync(preparedEntryModules.tempEntryDir, {
+      recursive: true,
+      force: true,
+    });
+  }
+}
+
+export async function bundleUIComponentsForBrowser(
+  config: ConfigType,
+  components: ComponentBundleInfo[],
+  usedSnippetContainer: Map<string, UsedSnippetContainerType>,
+  adapter: UIFrameworkBuildAdapter,
+  loggerScopeId: string,
+  cache: BrowserBundleCache = new Map(),
+): Promise<{
+  buildMetrics: PageBuildMetrics;
+  loaderScript: string;
+  modulePreloads: string[];
+  cssBundlePaths: string[];
+  ssrInjectScript: string;
+}> {
+  if (components.length === 0) {
+    return {
+      buildMetrics: {
+        components: [],
+        framework: adapter.framework,
+        loader: null,
+        spaSyncEffects: null,
+        ssrInject: null,
+        totalEstimatedComponentBytes: 0,
+      },
+      loaderScript: '',
+      modulePreloads: [],
+      cssBundlePaths: [],
+      ssrInjectScript: '',
+    };
+  }
+
+  const Logger = getVitePressGroupLogger(
+    VITEPRESS_BUILD_LOG_GROUPS.frameworkBrowserBundle,
+    loggerScopeId,
+  );
+  const bundleElapsed = createElapsedTimer();
+  Logger.info(`bundling ${adapter.framework} UI components for browser`);
+  try {
+    const {
+      componentBuildMetrics,
+      componentEntries,
+      cssBundlePaths,
+      modulePreloads,
+      preRenderComponentNameToCssBundlePathsMap,
+      outputMetricMap,
+      loaderBuildResult,
+    } = await getOrBuild(cache, getComponentGroupKey(components), () =>
+      buildBrowserAssets(config, components, adapter, loggerScopeId),
+    );
+
+    // Rendering, SSR injection and metrics depend on this page's own snippets.
+    const patches: string[] = [];
+    for (const [renderId, snippet] of usedSnippetContainer) {
+      if (snippet.ssrHtml && !snippet.useSpaSyncRender) {
+        const selector = `[${RENDER_STRATEGY_CONSTANTS.renderId}="${renderId}"]`;
+        // Escape template syntax so the HTML remains literal when imported.
+        const html = snippet.ssrHtml
+          .replaceAll(/[$\\`]/g, String.raw`\$&`)
+          .replaceAll('\r', String.raw`\r`);
+        patches.push(
+          `e=document.querySelector(${JSON.stringify(selector)});if(e)e.innerHTML=\`${html}\`;`,
+        );
+      } else if (snippet.useSpaSyncRender) {
+        const css = preRenderComponentNameToCssBundlePathsMap.get(
+          snippet.renderComponent,
+        );
+        if (css) snippet.ssrCssBundlePaths = new Set(css);
+      }
     }
+    const ssrInjectMetric = writeSsrInjection(config, patches);
+    const spaSyncEffects = createSpaSyncBuildEffects(
+      usedSnippetContainer,
+      outputMetricMap,
+    );
+    const renderInstances = createRenderInstanceMetrics(
+      componentEntries,
+      config.srcDir,
+      usedSnippetContainer,
+      outputMetricMap,
+    );
 
     Logger.success(
       `Bundled ${adapter.framework} UI components for browser successfully`,
@@ -1498,7 +1538,7 @@ export async function bundleUIComponentsForBrowser(
       loaderScript: loaderBuildResult.entryFile,
       modulePreloads,
       cssBundlePaths,
-      ssrInjectScript: ssrInjectScriptRelativePath,
+      ssrInjectScript: ssrInjectMetric?.entryFile ?? '',
     };
   } catch (error) {
     Logger.error(
@@ -1506,10 +1546,5 @@ export async function bundleUIComponentsForBrowser(
       bundleElapsed(),
     );
     throw error;
-  } finally {
-    fs.rmSync(preparedEntryModules.tempEntryDir, {
-      recursive: true,
-      force: true,
-    });
   }
 }

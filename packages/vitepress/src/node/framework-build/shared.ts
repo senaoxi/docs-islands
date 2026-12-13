@@ -64,6 +64,38 @@ export function getComponentBundleKey(
   return `${component.componentName}::${component.importReference.identifier}::${component.importReference.importedName}`;
 }
 
+// The cache belongs to one adapter and build. Entry order affects chunk output,
+// while page IDs and props only affect rendering, never the compiled modules.
+export function getComponentGroupKey(
+  components: ComponentBundleInfo[],
+): string {
+  return JSON.stringify(
+    components.map((component) => [
+      component.componentName,
+      component.componentPath,
+      component.importReference.identifier,
+      component.importReference.importedName,
+      [...component.renderDirectives].toSorted(),
+    ]),
+  );
+}
+
+export function getOrBuild<T>(
+  cache: Map<string, Promise<T>>,
+  key: string,
+  build: () => Promise<T>,
+): Promise<T> {
+  const cached = cache.get(key);
+  if (cached) return cached;
+
+  const result = build().catch((error: unknown) => {
+    if (cache.get(key) === result) cache.delete(key);
+    throw error;
+  });
+  cache.set(key, result);
+  return result;
+}
+
 interface PreparedComponentEntryModule {
   component: ComponentBundleInfo;
   entryName: string;

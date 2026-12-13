@@ -35,6 +35,7 @@ import {
   applyReactMarkdownAfterUpdate,
   createMemoizedReactUpdateState,
   type DevHmrSourceUpdate,
+  type MemoizedReactUpdateState,
   type ReactUpdateState,
 } from './react-hmr-after-update';
 import { getReactRenderedComponent } from './react-render-root-store';
@@ -454,7 +455,7 @@ class ReactIntegration {
       return;
     }
 
-    const memoizedUpdateState = createMemoizedReactUpdateState();
+    let pendingMarkdownUpdate: MemoizedReactUpdateState | undefined;
 
     import.meta.hot.on(
       REACT_HMR_EVENT_NAMES.markdownPrepare,
@@ -463,11 +464,8 @@ class ReactIntegration {
           RENDER_STRATEGY_CONSTANTS.injectComponent
         ]?.[this.getPageId()] || {}) as Record<string, DevComponentInfo>;
 
-        memoizedUpdateState.state = {};
-        memoizedUpdateState.pendingUpdateState = null;
-        memoizedUpdateState.memoizedSsrOnlyComponents = new Set();
-        memoizedUpdateState.pendingMissingImports = null;
-
+        const memoizedUpdateState = createMemoizedReactUpdateState();
+        pendingMarkdownUpdate = memoizedUpdateState;
         memoizedUpdateState.pendingUpdateState = updates;
         memoizedUpdateState.pendingMissingImports = missingImports;
         const renderComponentDOMContainers = document.querySelectorAll(
@@ -535,6 +533,11 @@ class ReactIntegration {
     );
 
     import.meta.hot.on('vite:afterUpdate', () => {
+      // Each prepare event belongs to one Markdown update. A subsequent
+      // component refresh must not replay its old SSR request or remount roots.
+      const markdownUpdate = pendingMarkdownUpdate;
+      pendingMarkdownUpdate = undefined;
+      if (!markdownUpdate && this.pendingDevHmrMetrics.size === 0) return;
       this.runAsyncTask(
         this.ensureDevHMRReactRuntime()
           .then(async () => {
@@ -543,16 +546,7 @@ class ReactIntegration {
               runtimeReadyDurationMs: undefined,
               updatedAt: runtimeReadyAt,
             });
-            if (
-              !memoizedUpdateState.pendingUpdateState &&
-              !memoizedUpdateState.pendingMissingImports
-            ) {
-              return;
-            }
-            memoizedUpdateState.pendingUpdateState =
-              memoizedUpdateState.pendingUpdateState || {};
-            memoizedUpdateState.pendingMissingImports =
-              memoizedUpdateState.pendingMissingImports || [];
+            if (!markdownUpdate) return;
 
             await applyReactMarkdownAfterUpdate(
               {
@@ -566,7 +560,7 @@ class ReactIntegration {
                 updateDevHmrMetrics: (componentNames, patch, finalize): void =>
                   this.updateDevHmrMetrics(componentNames, patch, finalize),
               },
-              memoizedUpdateState,
+              markdownUpdate,
             );
           })
           .catch((error) => {

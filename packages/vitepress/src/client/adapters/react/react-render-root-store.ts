@@ -1,3 +1,4 @@
+import { REACT_DEV_ROOT_KEY } from '#shared/constants/react-hmr';
 import type React from 'react';
 import type { Root } from 'react-dom/client';
 
@@ -7,6 +8,11 @@ interface ManagedReactRenderState {
 }
 
 const reactRenderRootStore = new WeakMap<Element, ManagedReactRenderState>();
+const initialRoot: unique symbol = Symbol.for(REACT_DEV_ROOT_KEY);
+type ReactContainer = Element & { [initialRoot]?: ManagedReactRenderState };
+
+const getReactRenderState = (element: ReactContainer) =>
+  reactRenderRootStore.get(element) ?? element[initialRoot];
 
 export const rememberReactRenderState = (
   element: Element,
@@ -20,15 +26,16 @@ export const rememberReactRenderState = (
 };
 
 export const getReactRenderRoot = (element: Element): Root | undefined =>
-  reactRenderRootStore.get(element)?.root;
+  getReactRenderState(element)?.root;
 
-export const unmountReactRoot = (element: Element): void => {
+export const unmountReactRoot = (element: ReactContainer): void => {
   const root = getReactRenderRoot(element);
   reactRenderRootStore.delete(element);
+  delete element[initialRoot];
   root?.unmount();
 };
 
 export const getReactRenderedComponent = (
   element: Element,
 ): React.ComponentType<Record<string, string>> | undefined =>
-  reactRenderRootStore.get(element)?.component;
+  getReactRenderState(element)?.component;

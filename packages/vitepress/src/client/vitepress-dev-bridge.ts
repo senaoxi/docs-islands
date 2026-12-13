@@ -182,8 +182,10 @@ export class VitePressDevBridge<
     }
   }
 
-  private hasPendingDevPreRenderShells(): boolean {
-    return this.collectRenderContainers().some(
+  private hasPendingDevPreRenderShells(
+    containers = this.collectRenderContainers(),
+  ): boolean {
+    return containers.some(
       (info) =>
         requiresPreRenderDirective(info.renderDirective) &&
         info.element.innerHTML.trim().length === 0,
@@ -378,6 +380,14 @@ export class VitePressDevBridge<
       this.pendingDevMountPreparationPathname = null;
 
       const renderContainers = this.collectRenderContainers();
+      // Markdown HMR may have restored a mounted root since Vue reported
+      // an empty shell. Do not request a second mount over live client state.
+      if (
+        this.currentLocationPathname === pathname &&
+        !this.hasPendingDevPreRenderShells(renderContainers)
+      ) {
+        return;
+      }
       if (renderContainers.length === 0) {
         if (
           attempt < DEV_MOUNT_PREPARATION_RETRY_LIMIT &&

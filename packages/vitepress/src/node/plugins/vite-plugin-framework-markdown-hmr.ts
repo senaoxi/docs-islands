@@ -35,17 +35,12 @@ export function createFrameworkMarkdownHmrPlugin({
     handleHotUpdate: {
       order: 'pre',
       async handler(ctx) {
-        const updateElapsed = createElapsedTimer();
         const { file, modules, server, read } = ctx;
-        const Logger = getVitePressGroupLogger(
-          VITEPRESS_HMR_LOG_GROUPS.markdownUpdate,
-          loggerScopeId,
-        );
-
         if (!file.endsWith('.md')) {
           return modules;
         }
 
+        const updateElapsed = createElapsedTimer();
         const normalizedId = normalizePath(file);
         const originalContent = await read();
 
@@ -56,6 +51,10 @@ export function createFrameworkMarkdownHmrPlugin({
 
         if (
           renderController.hasCompilationContainerByMarkdownModuleId(
+            framework,
+            normalizedId,
+          ) &&
+          !renderController.getPendingCompilationContainerResolver(
             framework,
             normalizedId,
           )
@@ -81,6 +80,19 @@ export function createFrameworkMarkdownHmrPlugin({
             }),
           );
 
+        // A plain Markdown page may never have had a framework compilation.
+        // Reading a missing container would create a promise for a future edit.
+        if (
+          !renderController.hasCompilationContainerByMarkdownModuleId(
+            framework,
+            normalizedId,
+          )
+        ) {
+          if (processedContent !== originalContent) {
+            ctx.read = async () => processedContent;
+          }
+          return modules;
+        }
         const compilationContainer =
           await renderController.getCompilationContainerByMarkdownModuleId(
             framework,
@@ -98,7 +110,10 @@ export function createFrameworkMarkdownHmrPlugin({
         }
 
         const relativeId = normalizedId.replace(siteConfig.srcDir, '');
-        Logger.success(
+        getVitePressGroupLogger(
+          VITEPRESS_HMR_LOG_GROUPS.markdownUpdate,
+          loggerScopeId,
+        ).success(
           `${relativeId} changed, container script content will be re-parsed...`,
           updateElapsed(),
         );

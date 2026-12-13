@@ -17,7 +17,8 @@ import type {
   RenderingModuleResolution,
   RenderingViteModuleResolver,
 } from './module-resolution';
-const scriptTagExtractorMd = new MarkdownIt({ html: true });
+// Only block positions are needed here. The adapter parses inline component tags.
+const scriptTagExtractorMd = new MarkdownIt({ html: true }).disable('inline');
 
 export interface RenderingFrameworkScriptMatch {
   attrs: string;
@@ -162,6 +163,21 @@ export class RenderingFrameworkParserManager {
       code,
       this.#parsers,
     );
+    if (scriptMatchesByFramework.size === 0) {
+      // Removing a script must still clear stale imports and settle waiting readers.
+      for (const state of this.#prepareParserStates(
+        normalizedId,
+        scriptMatchesByFramework,
+      ).values()) {
+        this.#finalizeParserState(
+          state,
+          normalizedId,
+          createEmptyTransformResult(code, null),
+        );
+      }
+      return { code, map: null };
+    }
+
     const transformElapsed = createElapsedTimer();
     const allRecognizedScriptMatches = [...scriptMatchesByFramework.values()]
       .flat()
@@ -229,28 +245,6 @@ export class RenderingFrameworkParserManager {
       normalizedId,
       scriptMatchesByFramework,
     );
-
-    if (allRecognizedScriptMatches.length === 0) {
-      if (parserStates.size === 0) {
-        return {
-          code,
-          map: null,
-        };
-      }
-
-      for (const parserState of parserStates.values()) {
-        this.#finalizeParserState(
-          parserState,
-          normalizedId,
-          createEmptyTransformResult(code, null),
-        );
-      }
-
-      return {
-        code,
-        map: null,
-      };
-    }
 
     const s = new MagicString(code);
     cleanScriptByMatches(s, allRecognizedScriptMatches);
@@ -361,6 +355,14 @@ export class RenderingFrameworkParserManager {
       string,
       RenderingFrameworkScriptMatch[]
     >();
+    if (
+      !code.includes('lang') ||
+      !/<script\b/i.test(code) ||
+      !parsers.some(({ lang }) => code.includes(lang))
+    ) {
+      return scriptMatchesByFramework;
+    }
+
     const tokens = scriptTagExtractorMd.parse(code, {});
     const lines = code.split('\n');
     const lineOffsets: number[] = [];
@@ -467,6 +469,9 @@ export function createRenderingFrameworkMarkdownTransformPlugin({
     transform: {
       order: 'pre',
       async handler(code, id) {
+        if (!id.endsWith('.md')) {
+          return { code, map: null };
+        }
         return frameworkParserManager.transformMarkdown(
           code,
           id,

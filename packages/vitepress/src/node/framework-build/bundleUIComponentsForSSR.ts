@@ -9,8 +9,10 @@ import fs from 'node:fs';
 import { join } from 'pathe';
 import { getVitePressGroupLogger } from '../logger';
 import type { UIFrameworkBuildAdapter } from './adapter';
-import { createComponentEntryModules } from './shared';
-import { orchestrateSSRBundle } from './ssr-bundle/ssr-bundle-orchestrator.js';
+import {
+  orchestrateSSRBundle,
+  type SSRBundleCache,
+} from './ssr-bundle/ssr-bundle-orchestrator.js';
 
 export async function bundleUIComponentsForSSR(
   config: ConfigType,
@@ -18,6 +20,7 @@ export async function bundleUIComponentsForSSR(
   usedSnippetContainer: Map<string, UsedSnippetContainerType>,
   adapter: UIFrameworkBuildAdapter,
   loggerScopeId: string,
+  cache: SSRBundleCache = new Map(),
 ): Promise<{
   renderedComponents: Map<string, string>;
 }> {
@@ -26,31 +29,22 @@ export async function bundleUIComponentsForSSR(
     loggerScopeId,
   );
   const { base, srcDir, assetsDir, cacheDir } = config;
-  /**
-   * Needs to be built concurrently with MPA mode.
-   * Using the same directory will cause the latter to overwrite the former.
-   * So we need to use a temporary directory for each build.
-   */
-  const ssrTempDir = join(cacheDir, `ssr-temp-${Date.now()}`);
   if (ssrComponents.length === 0) {
     return { renderedComponents: new Map() };
   }
 
   Logger.info(`bundling ${adapter.framework} SSR components`);
   const bundleElapsed = createElapsedTimer();
-  const preparedEntryModules = createComponentEntryModules({
-    cacheDir,
-    components: ssrComponents,
-    namespace: 'ssr',
-  });
-
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const ssrTempDir = fs.mkdtempSync(join(cacheDir, 'ssr-temp-'));
   try {
     const renderedComponents = await orchestrateSSRBundle({
       srcDir,
       base,
       ssrTempDir,
       assetsDir,
-      entryPoints: preparedEntryModules.entryPoints,
+      cacheDir,
+      cache,
       adapter,
       loggerScopeId,
       ssrComponents,
@@ -66,9 +60,5 @@ export async function bundleUIComponentsForSSR(
     throw error;
   } finally {
     fs.rmSync(ssrTempDir, { recursive: true, force: true });
-    fs.rmSync(preparedEntryModules.tempEntryDir, {
-      recursive: true,
-      force: true,
-    });
   }
 }

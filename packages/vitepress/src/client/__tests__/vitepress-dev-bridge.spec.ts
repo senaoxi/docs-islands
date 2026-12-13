@@ -86,6 +86,25 @@ describe('VitePressDevBridge', () => {
     await Promise.resolve();
 
     expect(loadDevRenderRuntime).toHaveBeenCalledWith('/guide/runtime');
+
+    // On the same page Vue can expose an empty container briefly while HMR
+    // restores a live React root. The delayed mount must recheck its contents.
+    const shell = document.createElement('div');
+    renderStrategy.collectRenderContainers.mockReturnValue([
+      {
+        element: shell,
+        props: {},
+        renderComponent: 'Card',
+        renderDirective: 'client:load',
+        renderId: 'card',
+        renderWithSpaSync: false,
+      },
+    ]);
+    handleContentUpdated();
+    shell.textContent = 'Restored by HMR';
+    await vi.advanceTimersByTimeAsync(32);
+    expect(loadDevRenderRuntime).toHaveBeenCalledTimes(1);
+    expect(import.meta.hot?.send).not.toHaveBeenCalled();
   });
 
   it('loads the dev runtime for the current page on initial load when client-render containers already exist', async () => {

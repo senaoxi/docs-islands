@@ -269,6 +269,56 @@ describe('bundleUIComponentsForSSR', () => {
     });
   });
 
+  it('compiles concurrent pages once but evaluates and renders their modules separately', async () => {
+    const cache = new Map();
+    const plugins = vi.spyOn(reactAdapter, 'ssrBundlerPlugins');
+    const render = vi.spyOn(reactAdapter, 'renderToString');
+    const build = (id: string, importedName: string) =>
+      bundleUIComponentsForSSR(
+        config,
+        [
+          {
+            componentName: 'Card',
+            componentPath: multiExportComponentPath,
+            importReference: {
+              identifier: multiExportComponentPath,
+              importedName,
+            },
+            pendingRenderIds: new Set([id]),
+            renderDirectives: new Set(['ssr:only']),
+          },
+        ],
+        new Map([
+          [
+            id,
+            {
+              props: new Map([['component-name', id]]),
+              renderComponent: 'Card',
+              renderId: id,
+              renderDirective: 'ssr:only',
+              useSpaSyncRender: true,
+            },
+          ],
+        ]),
+        reactAdapter,
+        TEST_LOGGER_SCOPE_ID,
+        cache,
+      );
+    const [first, second] = await Promise.all([
+      build('one', 'MultiExportAlpha'),
+      build('two', 'MultiExportAlpha'),
+    ]);
+    expect(plugins).toHaveBeenCalledTimes(1);
+    expect(render.mock.calls[0][0]).not.toBe(render.mock.calls[1][0]);
+    expect(first.renderedComponents.get('one')).toContain('<span>one</span>');
+    expect(second.renderedComponents.get('two')).toContain('<span>two</span>');
+    const other = await build('three', 'MultiExportBeta');
+    expect(other.renderedComponents.get('three')).toContain(
+      '<strong>MultiExportBeta</strong>',
+    );
+    expect(plugins).toHaveBeenCalledTimes(2);
+  });
+
   it('tree-shakes suppressed static logger literals from SSR component bundles', async () => {
     setLoggerConfigForScope(TEST_LOGGER_SCOPE_ID, {
       levels: ['warn', 'error'],

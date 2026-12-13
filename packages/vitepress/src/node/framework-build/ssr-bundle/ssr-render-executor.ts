@@ -68,7 +68,7 @@ async function processComponentRenders(
 }
 
 export async function executeSSRRender(
-  chunk: OutputChunk,
+  chunk: Pick<OutputChunk, 'fileName' | 'name'>,
   ssrComponents: ComponentBundleInfo[],
   ssrTempDir: string,
   adapter: UIFrameworkBuildAdapter,

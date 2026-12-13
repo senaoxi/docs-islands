@@ -201,78 +201,105 @@ const getAnchorPathAncestors = (anchorPath: string): string[] => {
   return ancestors;
 };
 
-const getRelativePathFromAnchor = (
-  pathCandidate: string,
-  anchorPath: string,
-): string | null => {
-  const normalizedCandidate = normalize(pathCandidate);
-  const anchorAncestors = getAnchorPathAncestors(anchorPath);
+// A report visits the same ordered anchors for every path in the prompt,
+// cached report and emitted asset. Keep only their index, never the input text.
+const anchorIndexes = new WeakMap<
+  SiteDevToolsAiSanitizeOptions,
+  {
+    anchorPath: SiteDevToolsAiSanitizeOptions['anchorPath'];
+    anchorPaths: (string | null | undefined)[];
+    ancestors: Set<string>;
+    prefixes: Map<string, Set<string>>;
+  }
+>();
 
-  if (anchorAncestors.length === 0) {
-    return null;
+const getAnchorIndex = (options: SiteDevToolsAiSanitizeOptions) => {
+  const { anchorPath, anchorPaths = [] } = options;
+  const cached = anchorIndexes.get(options);
+  if (
+    cached &&
+    cached.anchorPath === anchorPath &&
+    cached.anchorPaths.length === anchorPaths.length &&
+    cached.anchorPaths.every((path, i) => path === anchorPaths[i])
+  ) {
+    return cached;
   }
 
-  if (isAbsolute(normalizedCandidate)) {
-    for (const ancestorPath of anchorAncestors) {
-      const relativeCandidate = relative(ancestorPath, normalizedCandidate);
+  const ancestors = new Set<string>();
+  const prefixes = new Map<string, Set<string>>();
+  for (const path of [anchorPath, ...anchorPaths]) {
+    if (!path) continue;
+    for (const ancestor of getAnchorPathAncestors(path)) {
+      if (ancestors.has(ancestor)) continue;
+      ancestors.add(ancestor);
+      const segments = relative(parse(ancestor).root || '/', ancestor)
+        .split('/')
+        .filter(Boolean);
+      // Preserve anchor priority, then the longest overlap for this ancestor.
+      for (let i = 0; i < segments.length; i++) {
+        const first = segments[i];
+        let matches = prefixes.get(first);
+        if (!matches) {
+          matches = new Set();
+          prefixes.set(first, matches);
+        }
+        matches.add(segments.slice(i).join('/'));
+      }
+    }
+  }
 
+  const index = {
+    anchorPath,
+    anchorPaths: [...anchorPaths],
+    ancestors,
+    prefixes,
+  };
+  anchorIndexes.set(options, index);
+  return index;
+};
+
+const getRelativePathFromAnchor = (
+  pathCandidate: string,
+  options: SiteDevToolsAiSanitizeOptions,
+): string | null => {
+  if (!options.anchorPath && !options.anchorPaths?.length) return null;
+  const normalizedCandidate = normalize(pathCandidate);
+  const { ancestors, prefixes } = getAnchorIndex(options);
+
+  if (isAbsolute(normalizedCandidate)) {
+    // Only reject disjoint POSIX paths here. UNC shares and drive letters
+    // need the path library's root handling even when the strings differ.
+    const posix =
+      normalizedCandidate.startsWith('/') &&
+      !normalizedCandidate.startsWith('//');
+    for (const ancestor of ancestors) {
       if (
-        relativeCandidate === '' ||
-        relativeCandidate.startsWith('..') ||
-        isAbsolute(relativeCandidate)
+        posix &&
+        ancestor.startsWith('/') &&
+        !ancestor.startsWith('//') &&
+        !normalizedCandidate.startsWith(ancestor)
       ) {
         continue;
       }
-
-      const anchoredPath = `/${relativeCandidate}`;
-
-      if (anchoredPath === normalizedCandidate) {
+      const candidate = relative(ancestor, normalizedCandidate);
+      if (!candidate || candidate.startsWith('..') || isAbsolute(candidate)) {
         continue;
       }
-
-      return anchoredPath;
+      const anchoredPath = `/${candidate}`;
+      if (anchoredPath !== normalizedCandidate) return anchoredPath;
     }
-
     return null;
   }
 
-  const candidateSegments = normalizedCandidate.split('/').filter(Boolean);
-
-  if (candidateSegments.length === 0) {
-    return null;
+  const segments = normalizedCandidate.split('/').filter(Boolean);
+  const matches = prefixes.get(segments[0]);
+  if (!matches) return null;
+  const candidate = segments.join('/');
+  for (const prefix of matches) {
+    if (candidate === prefix) return '/';
+    if (candidate.startsWith(`${prefix}/`))
+      return candidate.slice(prefix.length);
   }
-
-  for (const ancestorPath of anchorAncestors) {
-    const ancestorRoot = parse(ancestorPath).root || '/';
-    const ancestorSegments = relative(ancestorRoot, ancestorPath)
-      .split('/')
-      .filter(Boolean);
-
-    for (
-      let overlapLength = Math.min(
-        ancestorSegments.length,
-        candidateSegments.length,
-      );
-      overlapLength > 0;
-      overlapLength -= 1
-    ) {
-      const ancestorSuffix = ancestorSegments.slice(-overlapLength);
-      const candidatePrefix = candidateSegments.slice(0, overlapLength);
-
-      if (ancestorSuffix.join('/') !== candidatePrefix.join('/')) {
-        continue;
-      }
-
-      const relativeSegments = candidateSegments.slice(overlapLength);
-
-      if (relativeSegments.length === 0) {
-        return '/';
-      }
-
-      return `/${relativeSegments.join('/')}`;
-    }
-  }
-
   return null;
 };
 
@@ -292,27 +319,12 @@ const sanitizePromptPathValue = (
     : cleanedValue;
   const normalizedValue = normalize(pathCandidate);
 
-  const anchoredPromptPath = options.anchorPath
-    ? getRelativePathFromAnchor(normalizedValue, options.anchorPath)
-    : null;
-
+  const anchoredPromptPath = getRelativePathFromAnchor(
+    normalizedValue,
+    options,
+  );
   if (anchoredPromptPath) {
     return `${anchoredPromptPath}${suffix}`;
-  }
-
-  for (const anchorPath of options.anchorPaths ?? []) {
-    if (!anchorPath) {
-      continue;
-    }
-
-    const relativePromptPath = getRelativePathFromAnchor(
-      normalizedValue,
-      anchorPath,
-    );
-
-    if (relativePromptPath) {
-      return `${relativePromptPath}${suffix}`;
-    }
   }
 
   if (!isAbsolute(normalizedValue)) {
