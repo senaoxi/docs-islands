@@ -81,7 +81,7 @@ catalogs:
     zod: ^4.6.7
     logaria: ^0.0.3
     vite: ^8.4.2
-    limina: https://pkg.pr.new/senaoxi/limina@87c2c8b
+    limina: 0.6.0
   docs-dev:
     '@nolebase/vitepress-plugin-enhanced-mark': ^2.18.2
     '@types/http-proxy': ^1.17.16
@@ -144,6 +144,8 @@ hoist: false
 loglevel: info
 managePackageManagerVersions: true
 minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - limina
 nodeVersion: 22.22.3
 
 overrides:

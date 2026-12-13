@@ -103,8 +103,8 @@ catalogs:
       specifier: ^2.0.0
       version: 2.0.0
     limina:
-      specifier: https://pkg.pr.new/senaoxi/limina@87c2c8b
-      version: 0.5.0
+      specifier: 0.6.0
+      version: 0.6.0
     lint-staged:
       specifier: ^16.1.5
       version: 16.2.6
@@ -418,7 +418,7 @@ importers:
         version: 6.38.0
       limina:
         specifier: catalog:dev
-        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: 0.6.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       lint-staged:
         specifier: catalog:dev
         version: 16.2.6
@@ -630,7 +630,7 @@ importers:
         version: 28.0.0(supports-color@7.2.0)
       limina:
         specifier: catalog:dev
-        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: 0.6.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       logaria:
         specifier: catalog:dev
         version: 0.0.3(@rollup/plugin-replace@6.0.3(rollup@4.63.4))(rolldown@1.2.10)(supports-color@7.2.0)
@@ -724,7 +724,7 @@ importers:
         version: 2.4.1
       limina:
         specifier: catalog:dev
-        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: 0.6.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       prettier:
         specifier: catalog:format
         version: 3.5.3
@@ -806,7 +806,7 @@ importers:
         version: 28.0.0(supports-color@7.2.0)
       limina:
         specifier: catalog:dev
-        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: 0.6.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       magic-string:
         specifier: catalog:dev
         version: 0.30.21
@@ -904,7 +904,7 @@ importers:
         version: 9.39.2(jiti@2.7.0)
       limina:
         specifier: catalog:dev
-        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: 0.6.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       logaria:
         specifier: catalog:dev
         version: 0.0.3(@rollup/plugin-replace@6.0.3(rollup@4.63.4))(rolldown@1.2.10)(supports-color@7.2.0)
@@ -1004,7 +1004,7 @@ importers:
         version: 28.0.0(supports-color@7.2.0)
       limina:
         specifier: catalog:dev
-        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: 0.6.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       magic-string:
         specifier: catalog:dev
         version: 0.30.21
@@ -1198,7 +1198,7 @@ importers:
         version: 7.1.0
       limina:
         specifier: catalog:dev
-        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: 0.6.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       playwright-chromium:
         specifier: catalog:test
         version: 1.62.0
@@ -1253,7 +1253,7 @@ importers:
         version: 17.12.0
       limina:
         specifier: catalog:dev
-        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: 0.6.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       logaria:
         specifier: catalog:dev
         version: 0.0.3(@rollup/plugin-replace@6.0.3(rollup@4.63.4))(rolldown@1.2.10)(supports-color@7.2.0)
@@ -1314,7 +1314,7 @@ importers:
         version: 2.0.0
       limina:
         specifier: catalog:dev
-        version: https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
+        version: 0.6.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3))
       logaria:
         specifier: catalog:dev
         version: 0.0.3(@rollup/plugin-replace@6.0.3(rollup@4.63.4))(rolldown@1.2.10)(supports-color@7.2.0)
@@ -8838,13 +8838,11 @@ packages:
       }
     engines: { node: '>=14' }
 
-  limina@https://pkg.pr.new/senaoxi/limina@87c2c8b:
+  limina@0.6.0:
     resolution:
       {
-        integrity: sha512-P+B770aomQWsmj5NPPwIm6YgwXRCr7WpEaQKs3j2lDw56uOGBeh6Taf9cIjkDz9IMcimw0RFKIdcvGNTeLWraw==,
-        tarball: https://pkg.pr.new/senaoxi/limina@87c2c8b,
+        integrity: sha512-d7aaaavxSFuxR10UtVgOEngcGzJ8Ufwns68htMulewG5zsRnmm5eGfdp7RzUOY79FfZg67TdK0d1zl2CPLZyzQ==,
       }
-    version: 0.5.0
     engines: { node: ^22.22.3 || ^24.15.0 || >=26.0 }
     hasBin: true
     peerDependencies:
@@ -16667,7 +16665,7 @@ snapshots:
 
   lilconfig@3.1.3: {}
 
-  limina@https://pkg.pr.new/senaoxi/limina@87c2c8b(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3)):
+  limina@0.6.0(@arethetypeswrong/core@0.18.3)(@typescript/native-preview@7.0.0-dev.20260707.2)(knip@6.38.0)(npm-package-json-lint@9.1.0(typescript@6.0.3))(publint@0.3.24)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.2.4(typescript@6.0.3)):
     dependencies:
       oxc-resolver: 11.24.2
       picomatch: 4.0.5

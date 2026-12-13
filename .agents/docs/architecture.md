@@ -194,7 +194,7 @@ Scope reset removes its config and logger reuse cache. New creation after re-reg
 
 ## Limina boundary
 
-Limina is an external npm CLI dependency with a `limina` binary. All nine development consumers use the existing dev catalog pinned exactly to `0.4.0`, with no caret or tilde. Its source, docs, fixtures and release targets are outside this workspace; the [extraction record](./history-extraction.md) owns provenance and recovery.
+Limina is an external npm CLI dependency with a `limina` binary. All nine development consumers share the [exact version in the dev catalog](./technology-stack.md#limina). Its source, docs, fixtures and release targets are outside this workspace. The [extraction record](./history-extraction.md) owns provenance and recovery.
 
 The root repository uses Limina configuration and commands for:
 

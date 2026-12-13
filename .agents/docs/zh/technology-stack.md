@@ -14,7 +14,7 @@
 
 根 manifest 将 `packageManager` 固定为 `pnpm@11.9.0`，并要求 pnpm `>=11.9.0`。`pnpm-workspace.yaml` 启用了 `engineStrict`、包管理器版本管理和严格 catalog 模式。
 
-私有根项目要求 Node.js `^22.22.3 || ^24.15.0 || >=26.0` 以运行 Limina 预览包。启用 `engineStrict` 后，即便主机使用更新的 Node.js，pnpm 仍会检查配置中的 `nodeVersion`。工作区以 22.22.3 为目标，CI 的开发基线为 22.22.3 和 24.15.0。已发布包保留自身的运行时范围 `^22.18.0 || >=24.11.0`。
+私有根项目要求 Node.js `^22.22.3 || ^24.15.0 || >=26.0` 以运行 Limina。启用 `engineStrict` 后，即便主机使用更新的 Node.js，pnpm 仍会检查配置中的 `nodeVersion`。工作区以 22.22.3 为目标，CI 的开发基线为 22.22.3 和 24.15.0。已发布包保留自身的运行时范围 `^22.18.0 || >=24.11.0`。
 
 根项目和主要 TypeScript workspace 包使用 `"type": "module"`。已检查的公开与内部包产物，其 Rolldown 和 tsdown 构建配置均输出 ESM。
 
@@ -109,11 +109,11 @@ VitePress consumer smoke suite 使用 Vitest fixtures：Chromium 的 scope 是 w
 
 ## Limina
 
-九处开发依赖均使用 `catalog:dev`。[工作区目录](../../../pnpm-workspace.yaml) 将 Limina 预览包固定为 `https://pkg.pr.new/senaoxi/limina@87c2c8b`，锁文件记录其 SHA-512 完整性校验值。压缩包声明的版本为 `0.5.0`，仅凭版本号无法识别这份构建。根脚本通过该 CLI 执行默认检查、具名的 graph/lib/vue/consumer 流水线、包检查和发布检查。根配置负责这些策略。
+九处开发依赖均使用 `catalog:dev`。[工作区目录](../../../pnpm-workspace.yaml) 将 Limina 固定为 npm 正式版 `0.6.0`。[锁文件](../../../pnpm-lock.yaml)记录压缩包的 SHA-512 完整性校验值。工作区允许所有版本的 `limina` 跳过 pnpm 的 24 小时发布等待期。它的依赖仍需遵守等待期。根脚本通过该 CLI 执行默认检查、具名的 graph/lib/vue/consumer 流水线、包检查和发布检查。根配置负责这些策略。
 
 CLI 的可选治理 peers `@arethetypeswrong/core`、`knip`、`npm-package-json-lint` 与 `publint` 现在是显式根开发依赖，保留原来由 Limina workspace 开发依赖提供支持的已配置检查。Knip 保持冻结基线的 `6.38.0`。这些是开发工具，不进入 VitePress 浏览器产物。
 
-根目录和各包的 CLI 应共用同一目录条目。仅在根目录使用预览包时，子包仍可能运行 Limina 0.4.0，因而拒绝 [limina.config.mts](../../../limina.config.mts) 中的 `scope`。分别通过 `pnpm exec limina check` 与 `pnpm nx run @docs-islands/utils:build --skip-nx-cache` 检查两个入口。[分离记录](./history-extraction.md) 保留最初的 npm 固定版本、归档、标签映射和验证边界。
+根目录和各包的 CLI 应共用同一目录条目。仅升级根目录的依赖时，子包仍可能运行 Limina 0.4.0，因而拒绝 [limina.config.mts](../../../limina.config.mts) 中的 `scope`。分别通过 `pnpm exec limina check` 与 `pnpm nx run @docs-islands/utils:build --skip-nx-cache` 检查两个入口。[分离记录](./history-extraction.md) 保留最初的 npm 固定版本、归档、标签映射和验证边界。
 
 ## Logaria 与内部包
 

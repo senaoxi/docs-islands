@@ -27,7 +27,7 @@
 | Logaria 插件类型     | [technology-stack.md](./technology-stack.md#logaria-与内部包) | esbuild 回调类型与干净安装检查，排查从工作区外解析到的依赖                            |
 | 文档合并与发布       | [technology-stack.md](./technology-stack.md#任务编排)         | 合并失败、预发布渠道和仓库选择                                                        |
 | Package 文档侧栏     | [architecture.md](./architecture.md#package-文档侧栏)         | 一致的行尺寸与分组间距、紫色／蓝色标识、焦点与强制对比度、移动点击区域及原生交互检查  |
-| 工具链与强制约束     | [technology-stack.md](./technology-stack.md)                  | 包管理器、开发与运行时 Node.js 范围、Vite 与 Farm 补丁、构建工具和 Limina 预览包      |
+| 工具链与强制约束     | [technology-stack.md](./technology-stack.md)                  | 包管理器、开发与运行时 Node.js 范围、Vite 与 Farm 补丁、构建工具和 Limina CLI         |
 | Workspace 与包边界   | [architecture.md](./architecture.md)                          | Workspace 布局、发布单元、私有包、依赖方向、adapter 边界、构建边界和根落地页展示      |
 | 第三方 npm 依赖准入  | [dependency-admission.md](./dependency-admission.md)          | 必要性、npm 采用情况、生产产物影响、许可证兼容性、废弃版本拒绝规则和维护状态比较      |
 | 历史分离与外部 CLI   | [history-extraction.md](./history-extraction.md)              | 冻结基线、归档、最初的 npm 固定版本、changelog 映射基线和验证边界                     |

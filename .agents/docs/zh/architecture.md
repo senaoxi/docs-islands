@@ -194,7 +194,7 @@ Logaria 独立打包和发布，在结构上不与 `@docs-islands/core` 耦合�
 
 ## Limina 边界
 
-Limina 是外部 npm CLI 依赖，提供 `limina` binary。九个开发消费者均引用既有 dev catalog 中精确的 `0.4.0`，不使用 caret 或 tilde。其源码、文档、fixtures 与 release targets 不再属于本 workspace；[分离记录](./history-extraction.md) 拥有 provenance 和恢复说明。
+Limina 是外部 npm CLI 依赖，提供 `limina` binary。九处开发依赖共用 [dev catalog 中固定的精确版本](./technology-stack.md#limina)。源码、文档、测试用例和发布任务都在本工作区之外。[分离记录](./history-extraction.md)说明了来源和恢复方法。
 
 根仓库通过 Limina 配置和命令完成：
 
