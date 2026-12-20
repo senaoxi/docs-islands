@@ -145,8 +145,8 @@ catalogs:
       specifier: ^3.7.1
       version: 3.7.1
     semver:
-      specifier: ^7.8.5
-      version: 7.8.5
+      specifier: ^7.8.6
+      version: 7.8.6
     shiki:
       specifier: ^2.5.0
       version: 2.5.0
@@ -445,7 +445,7 @@ importers:
         version: 0.3.24
       semver:
         specifier: catalog:dev
-        version: 7.8.5
+        version: 7.8.6
       tsx:
         specifier: catalog:dev
         version: 4.23.15
@@ -10736,6 +10736,14 @@ packages:
     engines: { node: '>=10' }
     hasBin: true
 
+  semver@7.8.6:
+    resolution:
+      {
+        integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==,
+      }
+    engines: { node: '>=10' }
+    hasBin: true
+
   set-function-length@1.2.2:
     resolution:
       {
@@ -12408,7 +12416,7 @@ snapshots:
       cjs-module-lexer: 1.4.3
       fflate: 0.8.3
       lru-cache: 11.5.2
-      semver: 7.8.5
+      semver: 7.8.6
       typescript: 6.0.3
       validate-npm-package-name: 5.0.1
 
@@ -17261,7 +17269,7 @@ snapshots:
     dependencies:
       hosted-git-info: 4.1.0
       is-core-module: 2.16.1
-      semver: 7.8.5
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-path@3.0.0: {}
@@ -17280,7 +17288,7 @@ snapshots:
       log-symbols: 4.1.0
       meow: 9.0.0
       plur: 4.0.0
-      semver: 7.8.5
+      semver: 7.8.6
       slash: 3.0.0
       strip-json-comments: 3.1.1
       type-fest: 5.10.0
@@ -18144,6 +18152,8 @@ snapshots:
   semver@7.8.4: {}
 
   semver@7.8.5: {}
+
+  semver@7.8.6: {}
 
   set-function-length@1.2.2:
     dependencies:

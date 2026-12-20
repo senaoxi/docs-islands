@@ -62,7 +62,7 @@ catalogs:
     rolldown-plugin-dts: ^0.28.6
     rollup: ^4.63.4
     rollup-plugin-license: ^3.7.1
-    semver: ^7.8.5
+    semver: ^7.8.6
     shiki: ^2.5.0
     tsdown: ^0.23.0
     tsx: ^4.23.15
